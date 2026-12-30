@@ -55,3 +55,10 @@ it("keeps leading underscores and skips aliases that cannot be used as SSH desti
   const hosts = parseSshConfig("Host _lab invalid@name\n  HostName lab.example.com");
   expect(hosts).toEqual([{ alias: "_lab", host: "lab.example.com" }]);
 });
+
+it("prefers an exact SSH alias over a different entry's hostname", () => {
+  const hosts = parseSshConfig(
+    "Host alpha\n  HostName work\n  User admin\nHost work\n  HostName workstation.local\n  User dev",
+  );
+  expect(findSshConfigHost(hosts, "WORK")).toEqual({ alias: "work", host: "workstation.local", username: "dev" });
+});

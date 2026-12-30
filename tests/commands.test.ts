@@ -205,7 +205,7 @@ it("reads the host, port and username from Windows RDP profiles during discovery
   await run("windows-export");
   expect(open).toHaveBeenCalledWith(rdpPath, undefined);
   expect(LocalStorage.setItem).toHaveBeenCalledWith(
-    expect.stringMatching(/^recent:rdp:/),
+    expect.stringMatching(/^recent:v2:rdp:/),
     expect.stringContaining('"host":"lab.example","port":3390,"username":"alex"'),
   );
 });
@@ -217,7 +217,7 @@ it.each([
 ])("records distinct recent keys for $protocol connections to different ports", async ({ protocol, ports }) => {
   for (const port of ports) await run(`[2001:db8::1]:${port}`, protocol);
   expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual(
-    ports.map((port) => `recent:${protocol}:[2001:db8::1]:${port}`),
+    ports.map((port) => `recent:v2:${protocol}:[2001:db8::1]:${port}`),
   );
 });
 
@@ -356,8 +356,8 @@ it("keeps both RustDesk endpoints when an SSH alias resolves to the same host on
   await run("ssh://devbox:21118", "rustdesk");
   await run("ssh://devbox:21119", "rustdesk");
   expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual([
-    "recent:rustdesk:100.64.0.25:21118",
-    "recent:rustdesk:100.64.0.25:21119",
+    "recent:v2:rustdesk:100.64.0.25:21118",
+    "recent:v2:rustdesk:100.64.0.25:21119",
   ]);
 });
 
@@ -373,6 +373,25 @@ it.each([
   await run("desk");
   expect(open).toHaveBeenCalledWith(`rustdesk://connection/new/${endpoint}`);
   const [key, value] = LocalStorage.setItem.mock.calls[0];
-  expect(key).toBe(`recent:rustdesk:${endpoint}`);
+  expect(key).toBe(`recent:v2:rustdesk:${endpoint}`);
   expect(JSON.parse(value).target).toBe(endpoint);
 });
+
+it("keeps generated RDP profiles for different ports separate until the client reads them", async () => {
+  await run("desk.example:3390", "rdp");
+  await run("desk.example:3391", "rdp");
+  const [first, second] = open.mock.calls;
+  expect(first[0]).not.toBe(second[0]);
+  expect(await readFile(first[0], "utf8")).toContain("full address:s:desk.example:3390\r\n");
+  expect(await readFile(second[0], "utf8")).toContain("full address:s:desk.example:3391\r\n");
+});
+
+it.each(["ssh://work:0", "vnc://work:0", "work:65536", "work:0", "work:999999"])(
+  "does not launch or record an invalid port in %s",
+  async (query) => {
+    await run(query);
+    expect(open).not.toHaveBeenCalled();
+    expect(LocalStorage.setItem).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledOnce();
+  },
+);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectDevices,
   deviceSearchHaystack,
+  deviceAddress,
   deviceSummary,
   findDeviceByNickname,
   normalizeNickname,
@@ -85,4 +86,26 @@ describe("devices logic", () => {
     expect(deviceSearchHaystack(devices[1])).toContain("office@ad");
     expect(findDeviceByNickname(devices, "ALPHA")?.host).toBe("100.64.0.10");
   });
+});
+
+it("shows the effective port for IPv6 and host fields with an inline port", () => {
+  expect(deviceSummary({ protocol: "vnc", host: "2001:db8::1", port: 5901, pinned: false })).toBe("[2001:db8::1]:5901");
+  expect(deviceSummary({ protocol: "ssh", host: "lab:22", port: 2222, pinned: false })).toBe("lab:2222");
+});
+
+it("copies the selected protocol's destination on a device with multiple connection methods", () => {
+  const device = {
+    host: "lab.example",
+    port: 5901,
+    anydeskId: "office@ad",
+    rustdeskId: "123456789",
+    pinned: false,
+    customUrl: "https://lab.example/manage",
+    rdpFile: "/profiles/lab.rdp",
+  };
+  expect(deviceAddress({ ...device, protocol: "anydesk" })).toBe("office@ad");
+  expect(deviceAddress({ ...device, protocol: "rustdesk" })).toBe("123456789");
+  expect(deviceAddress({ ...device, protocol: "rdp" })).toBe(device.rdpFile);
+  expect(deviceAddress({ ...device, protocol: "url" })).toBe(device.customUrl);
+  expect(deviceAddress({ ...device, protocol: "vnc" })).toBe("lab.example:5901");
 });

@@ -58,3 +58,23 @@ it("preserves underscore SSH aliases when reading a recent connection", () => {
   const value = JSON.stringify({ label: "dev_box", protocol: "ssh", host: "dev_box", target: "dev_box", openedAt: 1 });
   expect(parseRecentValue("recent:ssh:dev_box", value)?.host).toBe("dev_box");
 });
+
+it("distinguishes case-sensitive URLs, profile paths and usernames while folding hostnames", () => {
+  expect(recentStorageKey("url", "https://host/VM/A")).not.toBe(recentStorageKey("url", "https://host/VM/a"));
+  expect(recentStorageKey("rdp", "/tmp/A.rdp")).not.toBe(recentStorageKey("rdp", "/tmp/a.rdp"));
+  expect(recentStorageKey("ssh", "Alex@host")).not.toBe(recentStorageKey("ssh", "alex@host"));
+  expect(recentStorageKey("ssh", "Alex@HOST")).toBe(recentStorageKey("ssh", "Alex@host"));
+});
+
+it("keeps distinct legacy targets and drops only the older duplicate after reopening", () => {
+  const oldKey = "recent:url:https://host/a";
+  const upper = "https://host/A";
+  const lower = "https://host/a";
+  const entry = (target: string, openedAt: number) =>
+    JSON.stringify({ label: target, target, customUrl: target, protocol: "url", openedAt });
+  const items = { [oldKey]: entry(upper, 1), [recentStorageKey("url", lower)]: entry(lower, 2) };
+  expect(collectRecents(items).recents.map((item) => item.target)).toEqual([lower, upper]);
+  const after = collectRecents({ ...items, [recentStorageKey("url", upper)]: entry(upper, 3) });
+  expect(after.recents.map((item) => item.target)).toEqual([upper, lower]);
+  expect(after.staleKeys).toEqual([oldKey]);
+});
