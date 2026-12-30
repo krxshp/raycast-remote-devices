@@ -336,3 +336,18 @@ it("uses the resolved host without the SSH port for direct SSH URL overrides", a
   await run("ssh://devbox", "rustdesk");
   expect(open).toHaveBeenLastCalledWith("rustdesk://connection/new/100.64.0.25");
 });
+
+it("keeps an explicit SSH URL port in the generated RDP profile after alias resolution", async () => {
+  await run("ssh://devbox:3390", "rdp");
+  expect(await readFile(open.mock.calls[0][0], "utf8")).toContain("full address:s:100.64.0.25:3390\r\n");
+});
+
+it("uses an explicit URL port for VNC even when it equals the configured SSH port", async () => {
+  await run("ssh://alex@devbox:2222", "vnc");
+  expect(open).toHaveBeenCalledWith("vnc://alex@100.64.0.25:2222", undefined);
+});
+
+it("keeps an explicit URL port when resolving an alias for RustDesk", async () => {
+  await run("ssh://devbox:21118", "rustdesk");
+  expect(open).toHaveBeenCalledWith("rustdesk://connection/new/100.64.0.25:21118");
+});
