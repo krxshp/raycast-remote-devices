@@ -305,3 +305,8 @@ it("uses the configured HostName for a saved SSH alias with a VNC override", asy
   await run("desktop", "vnc");
   expect(open).toHaveBeenCalledWith("vnc://alex@100.64.0.25", undefined);
 });
+
+it("retains the explicit VNC port on a direct username and host matching an SSH alias", async () => {
+  await run("alex@devbox:5901", "vnc");
+  expect(open).toHaveBeenCalledWith("vnc://alex@devbox:5901", undefined);
+});
