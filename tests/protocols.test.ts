@@ -199,3 +199,13 @@ describe("builders and parsers", () => {
     expect(detectDirectQuery("javascript:alert(1)")).toBeUndefined();
   });
 });
+
+it.each(["alex admin", "-alex", "domain\\alex", "alex&admin", "alex%admin"])(
+  "omits a copied SSH command for username %s",
+  (username) => {
+    expect(buildSshCommand("lab.example", { username })).toBeUndefined();
+    expect(buildSshUrl("lab.example", { username })).toBe(
+      `ssh://${encodeURIComponent(username)}@lab.example`,
+    );
+  },
+);

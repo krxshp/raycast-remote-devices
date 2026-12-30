@@ -164,3 +164,34 @@ it("keeps failed launches out of recents and rejects unknown queries", async () 
   expect(closeMainWindow).not.toHaveBeenCalled();
   expect(LocalStorage.setItem).not.toHaveBeenCalled();
 });
+
+it("reads the host, port and username from Windows RDP profiles during discovery", async () => {
+  const rdpPath = path.join(tempDir, "windows-export.rdp");
+  const profile =
+    "\uFEFFfull address:s:lab.example:3390\r\nusername:s:alex\r\n";
+  await writeFile(rdpPath, Buffer.from(profile, "utf16le"));
+
+  getPreferenceValues.mockReturnValue({ rdpFolder: tempDir });
+  await run("windows-export");
+  expect(open).toHaveBeenCalledWith(rdpPath, undefined);
+  expect(LocalStorage.setItem).toHaveBeenCalledWith(
+    expect.stringMatching(/^recent:rdp:/),
+    expect.stringContaining(
+      '"host":"lab.example","port":3390,"username":"alex"',
+    ),
+  );
+});
+
+it.each([
+  { protocol: "ssh", ports: [22, 2222] },
+  { protocol: "vnc", ports: [5900, 5901] },
+  { protocol: "rdp", ports: [3389, 3390] },
+])(
+  "records distinct recent keys for $protocol connections to different ports",
+  async ({ protocol, ports }) => {
+    for (const port of ports) await run(`[2001:db8::1]:${port}`, protocol);
+    expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual(
+      ports.map((port) => `recent:${protocol}:[2001:db8::1]:${port}`),
+    );
+  },
+);
