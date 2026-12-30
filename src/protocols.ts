@@ -214,6 +214,20 @@ export function formatHostForAuthority(host: string, port?: number): string {
   return effectivePort ? `${bracketed}:${effectivePort}` : bracketed;
 }
 
+export function rustdeskLaunchTarget(target: {
+  rustdeskId?: string;
+  host?: string;
+  port?: number;
+}): string | undefined {
+  const base = normalizeRustDeskTarget(target.rustdeskId ?? target.host);
+  if (!base) return undefined;
+  if (/^\d{6,12}$/.test(base) || !target.port) return base;
+
+  const parsed = splitHostAndPort(base);
+  if (!parsed || parsed.port) return base;
+  return formatHostForAuthority(parsed.host, target.port);
+}
+
 export function buildRustDeskUrl(target: string, style: RustDeskUriStyle = "connection-new"): string {
   const normalized = normalizeRustDeskTarget(target);
   if (!normalized) {

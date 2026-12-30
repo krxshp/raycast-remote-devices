@@ -13,10 +13,9 @@ import {
   formatHostForAuthority,
   normalizeAnyDeskTarget,
   normalizeCustomUrl,
-  normalizeRustDeskTarget,
+  rustdeskLaunchTarget,
   RemoteProtocol,
   RustDeskUriStyle,
-  splitHostAndPort,
 } from "./protocols";
 import { RdpProfile } from "./rdp-files";
 import { recordRecent, RecentConnection } from "./recents";
@@ -74,16 +73,6 @@ export async function writeCachedRdpFile(
 
 function getRustDeskStyle(prefs: Preferences): RustDeskUriStyle {
   return prefs.rustdeskUriStyle === "direct" ? "direct" : "connection-new";
-}
-
-function rustdeskLaunchTarget(target: ConnectionTarget): string | undefined {
-  const base = normalizeRustDeskTarget(target.rustdeskId ?? target.host);
-  if (!base) return undefined;
-  if (/^\d{6,12}$/.test(base) || !target.port) return base;
-
-  const parsed = splitHostAndPort(base);
-  if (!parsed || parsed.port) return base;
-  return formatHostForAuthority(parsed.host, target.port);
 }
 
 export function savedDeviceToTarget(device: SavedDevice): ConnectionTarget {
