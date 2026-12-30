@@ -212,7 +212,7 @@ export function normalizeCustomUrl(
   return raw;
 }
 
-function formatHostForAuthority(host: string, port?: number): string {
+export function formatHostForAuthority(host: string, port?: number): string {
   const parsed = splitHostAndPort(host);
   const bareHost = parsed ? parsed.host : host;
   const effectivePort = port ?? parsed?.port;
@@ -257,13 +257,18 @@ export function buildSshUrl(
 export function buildSshCommand(
   host: string,
   options: { username?: string; port?: number } = {},
-): string {
+): string | undefined {
   const parsed = splitHostAndPort(host);
   if (!parsed) throw new Error("Invalid SSH host");
   const username = options.username
     ? normalizeUsername(options.username)
     : undefined;
-  if (options.username && !username) throw new Error("Invalid SSH username");
+  if (
+    options.username &&
+    (!username || !/^[a-z0-9_][a-z0-9_.-]*$/i.test(username))
+  ) {
+    return undefined;
+  }
   const effectivePort = options.port ?? parsed.port;
   const target = username ? `${username}@${parsed.host}` : parsed.host;
   return effectivePort ? `ssh -p ${effectivePort} ${target}` : `ssh ${target}`;
