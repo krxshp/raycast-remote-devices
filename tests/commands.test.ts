@@ -1,0 +1,166 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { showFailureToast } from "@raycast/utils";
+import {
+  LocalStorage,
+  closeMainWindow,
+  getPreferenceValues,
+  open,
+  showToast,
+} from "./raycast-api";
+import * as sshConfig from "../src/ssh-config";
+import connectDevice from "../src/connect-device";
+
+vi.mock("@raycast/utils", () => ({ showFailureToast: vi.fn() }));
+
+let tempDir: string;
+
+beforeEach(async () => {
+  vi.resetAllMocks();
+  tempDir = await mkdtemp(path.join(os.tmpdir(), "rd-cmd-test-"));
+  getPreferenceValues.mockReturnValue({});
+  LocalStorage.allItems.mockResolvedValue({});
+  vi.spyOn(sshConfig, "readSshConfigHosts").mockResolvedValue([
+    {
+      alias: "devbox",
+      host: "100.64.0.25",
+      port: 2222,
+      username: "alex",
+    },
+  ]);
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(tempDir, { recursive: true, force: true });
+});
+
+function run(query: string, protocol?: string) {
+  return connectDevice({
+    arguments: { query, protocol },
+  } as Parameters<typeof connectDevice>[0]);
+}
+
+it("opens an existing saved .rdp profile with the configured RDP app", async () => {
+  const rdpPath = path.join(tempDir, "workstation.rdp");
+  await writeFile(rdpPath, "full address:s:100.64.0.10\r\n", "utf8");
+
+  const rdpApp = { name: "Windows App", path: "/Applications/Windows App.app" };
+  getPreferenceValues.mockReturnValue({ rdpApp });
+  LocalStorage.allItems.mockResolvedValue({
+    "device:workstation": JSON.stringify({
+      protocol: "rdp",
+      rdpFile: rdpPath,
+      pinned: true,
+    }),
+  });
+
+  await run("Workstation");
+  expect(open).toHaveBeenCalledWith(rdpPath, rdpApp);
+  expect(LocalStorage.setItem).toHaveBeenCalledOnce();
+  expect(closeMainWindow).toHaveBeenCalledOnce();
+});
+
+it("resolves .rdp profiles from the configured folder", async () => {
+  const rdpPath = path.join(tempDir, "lab-win.rdp");
+  await writeFile(rdpPath, "full address:s:192.168.1.50\r\n", "utf8");
+
+  getPreferenceValues.mockReturnValue({ rdpFolder: tempDir });
+  await run("LAB-WIN");
+  expect(open).toHaveBeenCalledWith(rdpPath, undefined);
+  expect(closeMainWindow).toHaveBeenCalledOnce();
+});
+
+it("generates a cached .rdp file for a saved RDP host", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:office": JSON.stringify({
+      protocol: "rdp",
+      host: "100.64.0.10",
+      username: "alex",
+      pinned: false,
+    }),
+  });
+
+  await run("office");
+  expect(open).toHaveBeenCalledOnce();
+  const openedPath = open.mock.calls[0][0] as string;
+  expect(openedPath.endsWith(".rdp")).toBe(true);
+  const content = await readFile(openedPath, "utf8");
+  expect(content).toContain("full address:s:100.64.0.10\r\n");
+  expect(content).toContain("username:s:alex\r\n");
+  expect(content).toContain("prompt for credentials:i:1\r\n");
+});
+
+it("supports RustDesk direct/connection-new styles, AnyDesk, SSH, and custom VNC app", async () => {
+  const vncApp = {
+    name: "Screen Sharing",
+    path: "/System/Library/CoreServices/Applications/Screen Sharing.app",
+  };
+  getPreferenceValues.mockReturnValue({
+    rustdeskUriStyle: "direct",
+    vncApp,
+  });
+  LocalStorage.allItems.mockResolvedValue({
+    "device:box": JSON.stringify({
+      protocol: "rdp",
+      host: "100.64.0.10",
+      username: "alex",
+      anydeskId: "office@ad",
+      pinned: false,
+    }),
+  });
+
+  await run("box", "rustdesk");
+  expect(open).toHaveBeenLastCalledWith("rustdesk://100.64.0.10");
+
+  await run("box", "anydesk");
+  expect(open).toHaveBeenLastCalledWith("anydesk:office@ad");
+
+  await run("box", "ssh");
+  expect(open).toHaveBeenLastCalledWith("ssh://alex@100.64.0.10", undefined);
+
+  await run("box", "vnc");
+  expect(open).toHaveBeenLastCalledWith("vnc://alex@100.64.0.10", vncApp);
+});
+
+it("launches direct AnyDesk IDs and aliases", async () => {
+  await run("anydesk:123456789");
+  expect(open).toHaveBeenLastCalledWith("anydesk:123456789");
+
+  await run("office@ad", "anydesk");
+  expect(open).toHaveBeenLastCalledWith("anydesk:office@ad");
+});
+
+it("falls back to ~/.ssh/config hosts when no saved device matches", async () => {
+  await run("devbox");
+  expect(open).toHaveBeenCalledWith("ssh://alex@100.64.0.25:2222", undefined);
+  expect(closeMainWindow).toHaveBeenCalledOnce();
+});
+
+it("skips ~/.ssh/config hosts when disabled in preferences", async () => {
+  getPreferenceValues.mockReturnValue({ includeSshConfig: false });
+  await run("devbox");
+  expect(open).not.toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledOnce();
+});
+
+it("never falls back when saved device storage throws", async () => {
+  LocalStorage.allItems.mockRejectedValueOnce(new Error("Storage down"));
+  await run("devbox");
+  expect(open).not.toHaveBeenCalled();
+  expect(showFailureToast).toHaveBeenCalledOnce();
+});
+
+it("keeps failed launches out of recents and rejects unknown queries", async () => {
+  await run("nonexistent");
+  expect(open).not.toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledOnce();
+
+  open.mockRejectedValueOnce(new Error("No handler"));
+  await run("ssh://alex@100.64.0.10");
+  expect(showFailureToast).toHaveBeenCalledOnce();
+  expect(closeMainWindow).not.toHaveBeenCalled();
+  expect(LocalStorage.setItem).not.toHaveBeenCalled();
+});

@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import {
+  collectRecents,
+  parseRecentValue,
+  recentLimit,
+  recentStorageKey,
+} from "../src/recents-logic";
+
+describe("recents logic", () => {
+  it("parses valid entries including AnyDesk and flags corrupt ones as stale", () => {
+    const rdpKey = recentStorageKey("rdp", "100.64.0.10");
+    const rdpValue = JSON.stringify({
+      label: "workstation",
+      protocol: "rdp",
+      target: "100.64.0.10",
+      host: "100.64.0.10",
+      openedAt: 1000,
+    });
+    const anydeskKey = recentStorageKey("anydesk", "office@ad");
+    const anydeskValue = JSON.stringify({
+      label: "office",
+      protocol: "anydesk",
+      target: "office@ad",
+      anydeskId: "office@ad",
+      openedAt: 2000,
+    });
+
+    expect(parseRecentValue(rdpKey, rdpValue)?.label).toBe("workstation");
+    expect(parseRecentValue(anydeskKey, anydeskValue)?.anydeskId).toBe(
+      "office@ad",
+    );
+    expect(parseRecentValue("recent:rdp:bad", "{broken")).toBeUndefined();
+
+    const { recents, staleKeys } = collectRecents({
+      [rdpKey]: rdpValue,
+      [anydeskKey]: anydeskValue,
+      "recent:rdp:bad": "{broken",
+      "device:keep": "{}",
+    });
+    expect(recents.map((item) => item.protocol)).toEqual(["anydesk", "rdp"]);
+    expect(staleKeys).toEqual(["recent:rdp:bad"]);
+  });
+
+  it("sorts newest first and evicts overflow past limit", () => {
+    const items: Record<string, string> = {};
+    for (let i = 0; i < recentLimit + 2; i++) {
+      const target = `100.64.0.${10 + i}`;
+      items[recentStorageKey("ssh", target)] = JSON.stringify({
+        label: `node-${i}`,
+        protocol: "ssh",
+        target,
+        host: target,
+        openedAt: 1000 + i,
+      });
+    }
+
+    const { recents, staleKeys } = collectRecents(items);
+    expect(recents).toHaveLength(recentLimit);
+    expect(recents[0].label).toBe(`node-${recentLimit + 1}`);
+    expect(staleKeys).toHaveLength(2);
+  });
+});
