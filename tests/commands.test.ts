@@ -3,13 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { showFailureToast } from "@raycast/utils";
-import {
-  LocalStorage,
-  closeMainWindow,
-  getPreferenceValues,
-  open,
-  showToast,
-} from "./raycast-api";
+import { LocalStorage, closeMainWindow, getPreferenceValues, open, showToast } from "./raycast-api";
 import * as sshConfig from "../src/ssh-config";
 import connectDevice from "../src/connect-device";
 
@@ -135,7 +129,7 @@ it("launches direct AnyDesk IDs and aliases", async () => {
 
 it("falls back to ~/.ssh/config hosts when no saved device matches", async () => {
   await run("devbox");
-  expect(open).toHaveBeenCalledWith("ssh://alex@100.64.0.25:2222", undefined);
+  expect(open).toHaveBeenCalledWith("ssh://alex@devbox:2222", undefined);
   expect(closeMainWindow).toHaveBeenCalledOnce();
 });
 
@@ -167,8 +161,7 @@ it("keeps failed launches out of recents and rejects unknown queries", async () 
 
 it("reads the host, port and username from Windows RDP profiles during discovery", async () => {
   const rdpPath = path.join(tempDir, "windows-export.rdp");
-  const profile =
-    "\uFEFFfull address:s:lab.example:3390\r\nusername:s:alex\r\n";
+  const profile = "\uFEFFfull address:s:lab.example:3390\r\nusername:s:alex\r\n";
   await writeFile(rdpPath, Buffer.from(profile, "utf16le"));
 
   getPreferenceValues.mockReturnValue({ rdpFolder: tempDir });
@@ -176,9 +169,7 @@ it("reads the host, port and username from Windows RDP profiles during discovery
   expect(open).toHaveBeenCalledWith(rdpPath, undefined);
   expect(LocalStorage.setItem).toHaveBeenCalledWith(
     expect.stringMatching(/^recent:rdp:/),
-    expect.stringContaining(
-      '"host":"lab.example","port":3390,"username":"alex"',
-    ),
+    expect.stringContaining('"host":"lab.example","port":3390,"username":"alex"'),
   );
 });
 
@@ -186,12 +177,69 @@ it.each([
   { protocol: "ssh", ports: [22, 2222] },
   { protocol: "vnc", ports: [5900, 5901] },
   { protocol: "rdp", ports: [3389, 3390] },
-])(
-  "records distinct recent keys for $protocol connections to different ports",
-  async ({ protocol, ports }) => {
-    for (const port of ports) await run(`[2001:db8::1]:${port}`, protocol);
-    expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual(
-      ports.map((port) => `recent:${protocol}:[2001:db8::1]:${port}`),
-    );
-  },
-);
+])("records distinct recent keys for $protocol connections to different ports", async ({ protocol, ports }) => {
+  for (const port of ports) await run(`[2001:db8::1]:${port}`, protocol);
+  expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual(
+    ports.map((port) => `recent:${protocol}:[2001:db8::1]:${port}`),
+  );
+});
+
+it("connects to host:port targets when RDP or SSH is selected", async () => {
+  await run("workstation.local:3390", "rdp");
+  expect(open).toHaveBeenCalledOnce();
+  const openedPath = open.mock.calls[0][0] as string;
+  expect(openedPath.endsWith(".rdp")).toBe(true);
+  expect(await readFile(openedPath, "utf8")).toContain("full address:s:workstation.local:3390\r\n");
+
+  await run("workstation.local:22", "ssh");
+  expect(open).toHaveBeenLastCalledWith("ssh://workstation.local:22", undefined);
+});
+
+it("keeps built-in links as custom URLs when Custom URL is selected", async () => {
+  await run("ssh://alex@server", "url");
+  expect(open).toHaveBeenLastCalledWith("ssh://alex@server");
+
+  await run("anydesk:123456789", "url");
+  expect(open).toHaveBeenLastCalledWith("anydesk:123456789");
+});
+
+it("does not replace a missing RDP profile with a generated host profile", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:lab": JSON.stringify({
+      protocol: "rdp",
+      host: "100.64.0.10",
+      rdpFile: path.join(tempDir, "missing.rdp"),
+      pinned: false,
+    }),
+  });
+
+  await run("lab");
+  expect(open).not.toHaveBeenCalled();
+  expect(showFailureToast).toHaveBeenCalledOnce();
+  expect(closeMainWindow).not.toHaveBeenCalled();
+});
+
+it("includes the saved port in host-based RustDesk connections", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:desk": JSON.stringify({
+      protocol: "rustdesk",
+      host: "workstation.local",
+      port: 21119,
+      pinned: false,
+    }),
+  });
+
+  await run("desk");
+  expect(open).toHaveBeenCalledWith("rustdesk://connection/new/workstation.local:21119");
+});
+
+it("reports an unreadable .rdp folder instead of treating it as empty", async () => {
+  const folderPath = path.join(tempDir, "not-a-folder");
+  await writeFile(folderPath, "nope", "utf8");
+  getPreferenceValues.mockReturnValue({ rdpFolder: folderPath });
+
+  await run("missing-profile");
+  expect(open).not.toHaveBeenCalled();
+  expect(showFailureToast).toHaveBeenCalledOnce();
+  expect(showToast).not.toHaveBeenCalled();
+});

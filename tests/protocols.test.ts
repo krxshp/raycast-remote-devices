@@ -66,9 +66,7 @@ describe("protocol and field validation", () => {
     expect(normalizeAnyDeskTarget("bad alias@ad")).toBeUndefined();
 
     expect(normalizeCustomUrl("parsec://peer/123")).toBe("parsec://peer/123");
-    expect(normalizeCustomUrl("moonlight://192.168.1.50")).toBe(
-      "moonlight://192.168.1.50",
-    );
+    expect(normalizeCustomUrl("moonlight://192.168.1.50")).toBe("moonlight://192.168.1.50");
     expect(normalizeCustomUrl("javascript:alert(1)")).toBeUndefined();
     expect(normalizeCustomUrl("data:text/html,hi")).toBeUndefined();
     expect(normalizeCustomUrl("file:///etc/passwd")).toBeUndefined();
@@ -78,26 +76,16 @@ describe("protocol and field validation", () => {
 
 describe("builders and parsers", () => {
   it("builds RustDesk, AnyDesk, SSH, and VNC links", () => {
-    expect(buildRustDeskUrl("123 456 789")).toBe(
-      "rustdesk://connection/new/123456789",
-    );
-    expect(buildRustDeskUrl("100.64.0.10", "direct")).toBe(
-      "rustdesk://100.64.0.10",
-    );
+    expect(buildRustDeskUrl("123 456 789")).toBe("rustdesk://connection/new/123456789");
+    expect(buildRustDeskUrl("100.64.0.10", "direct")).toBe("rustdesk://100.64.0.10");
     expect(buildAnyDeskUrl("123 456 789")).toBe("anydesk:123456789");
     expect(buildAnyDeskUrl("office@ad")).toBe("anydesk:office@ad");
-    expect(
-      buildSshUrl("workstation.local", { username: "alex", port: 2222 }),
-    ).toBe("ssh://alex@workstation.local:2222");
-    expect(buildSshUrl("fd7a:115c:a1e0::1", { port: 22 })).toBe(
-      "ssh://[fd7a:115c:a1e0::1]:22",
+    expect(buildSshUrl("workstation.local", { username: "alex", port: 2222 })).toBe(
+      "ssh://alex@workstation.local:2222",
     );
-    expect(
-      buildSshCommand("100.64.0.10", { username: "alex", port: 2222 }),
-    ).toBe("ssh -p 2222 alex@100.64.0.10");
-    expect(buildVncUrl("100.64.0.11", { username: "alex" })).toBe(
-      "vnc://alex@100.64.0.11",
-    );
+    expect(buildSshUrl("fd7a:115c:a1e0::1", { port: 22 })).toBe("ssh://[fd7a:115c:a1e0::1]:22");
+    expect(buildSshCommand("100.64.0.10", { username: "alex", port: 2222 })).toBe("ssh -p 2222 alex@100.64.0.10");
+    expect(buildVncUrl("100.64.0.11", { username: "alex" })).toBe("vnc://alex@100.64.0.11");
   });
 
   it("builds CRLF .rdp profiles and rejects newline injection", () => {
@@ -112,28 +100,18 @@ describe("builders and parsers", () => {
     expect(content).toContain("audiomode:i:0\r\n");
     expect(content).toContain("redirectclipboard:i:1\r\n");
 
-    expect(() =>
-      buildRdpFileContent({ host: "100.64.0.10\r\nfull address:s:evil" }),
-    ).toThrow();
-    expect(() =>
-      buildRdpFileContent({ host: "100.64.0.10", username: "alex\nevil" }),
-    ).toThrow();
+    expect(() => buildRdpFileContent({ host: "100.64.0.10\r\nfull address:s:evil" })).toThrow();
+    expect(() => buildRdpFileContent({ host: "100.64.0.10", username: "alex\nevil" })).toThrow();
   });
 
   it("parses .rdp profile content including bracketed IPv6", () => {
-    expect(
-      parseRdpFileContent(
-        "full address:s:100.64.0.10:3390\r\nusername:s:alex\r\n",
-      ),
-    ).toEqual({
+    expect(parseRdpFileContent("full address:s:100.64.0.10:3390\r\nusername:s:alex\r\n")).toEqual({
       host: "100.64.0.10",
       port: 3390,
       username: "alex",
     });
 
-    expect(
-      parseRdpFileContent("FULL ADDRESS:S:[fd7a:115c:a1e0::1]:3389\n"),
-    ).toEqual({
+    expect(parseRdpFileContent("FULL ADDRESS:S:[fd7a:115c:a1e0::1]:3389\n")).toEqual({
       host: "fd7a:115c:a1e0::1",
       port: 3389,
     });
@@ -197,6 +175,29 @@ describe("builders and parsers", () => {
       anydeskId: "office@ad",
     });
     expect(detectDirectQuery("javascript:alert(1)")).toBeUndefined();
+    expect(detectDirectQuery("workstation.local:3390")).toBeUndefined();
+    expect(detectDirectQuery("workstation.local:3390", "rdp")).toEqual({
+      label: "workstation.local",
+      protocol: "rdp",
+      host: "workstation.local",
+      port: 3390,
+    });
+    expect(detectDirectQuery("workstation.local:22", "ssh")).toEqual({
+      label: "workstation.local",
+      protocol: "ssh",
+      host: "workstation.local",
+      port: 22,
+    });
+    expect(detectDirectQuery("ssh://alex@server", "url")).toEqual({
+      label: "ssh://alex@server",
+      protocol: "url",
+      customUrl: "ssh://alex@server",
+    });
+    expect(detectDirectQuery("anydesk:123456789", "url")).toEqual({
+      label: "anydesk:123456789",
+      protocol: "url",
+      customUrl: "anydesk:123456789",
+    });
   });
 });
 
@@ -204,8 +205,6 @@ it.each(["alex admin", "-alex", "domain\\alex", "alex&admin", "alex%admin"])(
   "omits a copied SSH command for username %s",
   (username) => {
     expect(buildSshCommand("lab.example", { username })).toBeUndefined();
-    expect(buildSshUrl("lab.example", { username })).toBe(
-      `ssh://${encodeURIComponent(username)}@lab.example`,
-    );
+    expect(buildSshUrl("lab.example", { username })).toBe(`ssh://${encodeURIComponent(username)}@lab.example`);
   },
 );
