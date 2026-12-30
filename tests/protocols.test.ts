@@ -83,6 +83,8 @@ describe("builders and parsers", () => {
     expect(buildSshUrl("workstation.local", { username: "alex", port: 2222 })).toBe(
       "ssh://alex@workstation.local:2222",
     );
+    expect(buildSshUrl("dev_box", { username: "alex", port: 2222 })).toBe("ssh://alex@dev_box:2222");
+    expect(buildSshCommand("dev_box", { username: "alex" })).toBe("ssh alex@dev_box");
     expect(buildSshUrl("fd7a:115c:a1e0::1", { port: 22 })).toBe("ssh://[fd7a:115c:a1e0::1]:22");
     expect(buildSshCommand("100.64.0.10", { username: "alex", port: 2222 })).toBe("ssh -p 2222 alex@100.64.0.10");
     expect(buildVncUrl("100.64.0.11", { username: "alex" })).toBe("vnc://alex@100.64.0.11");
@@ -150,6 +152,11 @@ describe("builders and parsers", () => {
       label: "parsec://peer/abc",
       protocol: "url",
       customUrl: "parsec://peer/abc",
+    });
+    expect(detectDirectQuery("sftp://alex@server")).toEqual({
+      label: "sftp://alex@server",
+      protocol: "url",
+      customUrl: "sftp://alex@server",
     });
     expect(detectDirectQuery("alex@workstation.local")).toEqual({
       label: "alex@workstation.local",

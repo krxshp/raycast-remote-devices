@@ -35,12 +35,14 @@ describe("devices logic", () => {
       tag: "Office",
     });
 
-    expect(
-      parseDeviceValue(JSON.stringify({ protocol: "ssh", pinned: false })),
-    ).toBeUndefined();
-    expect(
-      parseDeviceValue(JSON.stringify({ protocol: "anydesk", pinned: false })),
-    ).toBeUndefined();
+    expect(parseDeviceValue(JSON.stringify({ protocol: "ssh", pinned: false }))).toBeUndefined();
+    expect(parseDeviceValue(JSON.stringify({ protocol: "ssh", host: "dev_box", pinned: false }))).toEqual({
+      protocol: "ssh",
+      host: "dev_box",
+      pinned: false,
+    });
+    expect(parseDeviceValue(JSON.stringify({ protocol: "rdp", host: "dev_box", pinned: false }))).toBeUndefined();
+    expect(parseDeviceValue(JSON.stringify({ protocol: "anydesk", pinned: false }))).toBeUndefined();
     expect(
       parseDeviceValue(
         JSON.stringify({

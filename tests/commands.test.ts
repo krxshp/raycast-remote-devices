@@ -133,6 +133,43 @@ it("falls back to ~/.ssh/config hosts when no saved device matches", async () =>
   expect(closeMainWindow).toHaveBeenCalledOnce();
 });
 
+it("launches underscore SSH aliases without treating them as hostnames", async () => {
+  vi.spyOn(sshConfig, "readSshConfigHosts").mockResolvedValue([
+    {
+      alias: "dev_box",
+      host: "dev.example.com",
+    },
+  ]);
+
+  await run("dev_box");
+  expect(open).toHaveBeenCalledWith("ssh://dev_box", undefined);
+});
+
+it("uses the SSH HostName when connecting to an alias with RDP or VNC", async () => {
+  vi.spyOn(sshConfig, "readSshConfigHosts").mockResolvedValue([
+    {
+      alias: "work",
+      host: "workstation.local",
+      port: 2222,
+      username: "alex",
+    },
+  ]);
+
+  await run("work", "rdp");
+  expect(open).toHaveBeenCalledOnce();
+  const openedPath = open.mock.calls[0][0] as string;
+  expect(await readFile(openedPath, "utf8")).toContain("full address:s:workstation.local\r\n");
+  expect(await readFile(openedPath, "utf8")).not.toContain("2222");
+
+  await run("work", "vnc");
+  expect(open).toHaveBeenLastCalledWith("vnc://alex@workstation.local", undefined);
+});
+
+it("opens SFTP links as custom URLs", async () => {
+  await run("sftp://alex@server");
+  expect(open).toHaveBeenCalledWith("sftp://alex@server");
+});
+
 it("skips ~/.ssh/config hosts when disabled in preferences", async () => {
   getPreferenceValues.mockReturnValue({ includeSshConfig: false });
   await run("devbox");
