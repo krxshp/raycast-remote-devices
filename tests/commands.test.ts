@@ -280,3 +280,28 @@ it("reports an unreadable .rdp folder instead of treating it as empty", async ()
   expect(showFailureToast).toHaveBeenCalledOnce();
   expect(showToast).not.toHaveBeenCalled();
 });
+
+it.each([true, false])("preserves a saved VNC endpoint when SSH discovery is %s", async (enabled) => {
+  getPreferenceValues.mockReturnValue({ includeSshConfig: enabled });
+  LocalStorage.allItems.mockResolvedValue({
+    "device:desktop": JSON.stringify({ protocol: "vnc", host: "devbox", port: 5901, pinned: false }),
+  });
+  await run("desktop");
+  expect(sshConfig.readSshConfigHosts).not.toHaveBeenCalled();
+  expect(open).toHaveBeenCalledWith("vnc://devbox:5901", undefined);
+});
+
+it("does not consult disabled SSH discovery for a direct RDP endpoint", async () => {
+  getPreferenceValues.mockReturnValue({ includeSshConfig: false });
+  await run("devbox:3390", "rdp");
+  expect(sshConfig.readSshConfigHosts).not.toHaveBeenCalled();
+  expect(await readFile(open.mock.calls[0][0], "utf8")).toContain("full address:s:devbox:3390");
+});
+
+it("uses the configured HostName for a saved SSH alias with a VNC override", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:desktop": JSON.stringify({ protocol: "ssh", host: "devbox", port: 2222, pinned: false }),
+  });
+  await run("desktop", "vnc");
+  expect(open).toHaveBeenCalledWith("vnc://alex@100.64.0.25", undefined);
+});

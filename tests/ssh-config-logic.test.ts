@@ -50,3 +50,8 @@ Host prod-box
     expect(findSshConfigHost(hosts, "missing")).toBeUndefined();
   });
 });
+
+it("keeps leading underscores and skips aliases that cannot be used as SSH destinations", () => {
+  const hosts = parseSshConfig("Host _lab invalid@name\n  HostName lab.example.com");
+  expect(hosts).toEqual([{ alias: "_lab", host: "lab.example.com" }]);
+});

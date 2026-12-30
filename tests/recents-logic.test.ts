@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  collectRecents,
-  parseRecentValue,
-  recentLimit,
-  recentStorageKey,
-} from "../src/recents-logic";
+import { collectRecents, parseRecentValue, recentLimit, recentStorageKey } from "../src/recents-logic";
 
 describe("recents logic", () => {
   it("parses valid entries including AnyDesk and flags corrupt ones as stale", () => {
@@ -26,9 +21,7 @@ describe("recents logic", () => {
     });
 
     expect(parseRecentValue(rdpKey, rdpValue)?.label).toBe("workstation");
-    expect(parseRecentValue(anydeskKey, anydeskValue)?.anydeskId).toBe(
-      "office@ad",
-    );
+    expect(parseRecentValue(anydeskKey, anydeskValue)?.anydeskId).toBe("office@ad");
     expect(parseRecentValue("recent:rdp:bad", "{broken")).toBeUndefined();
 
     const { recents, staleKeys } = collectRecents({
@@ -59,4 +52,9 @@ describe("recents logic", () => {
     expect(recents[0].label).toBe(`node-${recentLimit + 1}`);
     expect(staleKeys).toHaveLength(2);
   });
+});
+
+it("preserves underscore SSH aliases when reading a recent connection", () => {
+  const value = JSON.stringify({ label: "dev_box", protocol: "ssh", host: "dev_box", target: "dev_box", openedAt: 1 });
+  expect(parseRecentValue("recent:ssh:dev_box", value)?.host).toBe("dev_box");
 });
