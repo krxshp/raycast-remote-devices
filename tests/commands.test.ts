@@ -351,3 +351,28 @@ it("keeps an explicit URL port when resolving an alias for RustDesk", async () =
   await run("ssh://devbox:21118", "rustdesk");
   expect(open).toHaveBeenCalledWith("rustdesk://connection/new/100.64.0.25:21118");
 });
+
+it("keeps both RustDesk endpoints when an SSH alias resolves to the same host on different ports", async () => {
+  await run("ssh://devbox:21118", "rustdesk");
+  await run("ssh://devbox:21119", "rustdesk");
+  expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual([
+    "recent:rustdesk:100.64.0.25:21118",
+    "recent:rustdesk:100.64.0.25:21119",
+  ]);
+});
+
+it.each([
+  ["123456789", "123456789"],
+  ["desk.example", "desk.example:21119"],
+  ["desk.example:21118", "desk.example:21118"],
+  ["2001:db8::1", "[2001:db8::1]:21119"],
+])("uses the launched RustDesk destination for the recent key and display of %s", async (rustdeskId, endpoint) => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:desk": JSON.stringify({ protocol: "rustdesk", rustdeskId, port: 21119, pinned: false }),
+  });
+  await run("desk");
+  expect(open).toHaveBeenCalledWith(`rustdesk://connection/new/${endpoint}`);
+  const [key, value] = LocalStorage.setItem.mock.calls[0];
+  expect(key).toBe(`recent:rustdesk:${endpoint}`);
+  expect(JSON.parse(value).target).toBe(endpoint);
+});
