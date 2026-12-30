@@ -9,6 +9,7 @@ import {
   buildRustDeskUrl,
   buildSshUrl,
   buildVncUrl,
+  formatHostForAuthority,
   normalizeAnyDeskTarget,
   normalizeCustomUrl,
   normalizeRustDeskTarget,
@@ -118,18 +119,22 @@ function computeRecentKeyTarget(
   protocol: RemoteProtocol,
   target: ConnectionTarget,
 ): string {
+  const host =
+    target.host && target.port
+      ? formatHostForAuthority(target.host, target.port)
+      : target.host;
   switch (protocol) {
     case "rdp":
-      return target.rdpFile ?? target.host ?? target.label;
+      return target.rdpFile ?? host ?? target.label;
     case "rustdesk":
       return target.rustdeskId ?? target.host ?? target.label;
     case "anydesk":
       return target.anydeskId ?? target.label;
     case "ssh":
     case "vnc":
-      return target.username && target.host
-        ? `${target.username}@${target.host}`
-        : (target.host ?? target.label);
+      return target.username && host
+        ? `${target.username}@${host}`
+        : (host ?? target.label);
     case "url":
       return target.customUrl ?? target.label;
   }

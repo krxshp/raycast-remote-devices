@@ -43,8 +43,14 @@ export async function readRdpProfiles(
     const name = path.basename(entry.name, path.extname(entry.name));
     let parsed: { host?: string; port?: number; username?: string } = {};
     try {
-      const content = await readFile(filePath, "utf8");
-      parsed = parseRdpFileContent(content);
+      const bytes = await readFile(filePath);
+      const encoding =
+        bytes[0] === 0xff && bytes[1] === 0xfe
+          ? "utf-16le"
+          : bytes[0] === 0xfe && bytes[1] === 0xff
+            ? "utf-16be"
+            : "utf-8";
+      parsed = parseRdpFileContent(new TextDecoder(encoding).decode(bytes));
     } catch {
       // Still list the profile even if its contents cannot be parsed.
     }
