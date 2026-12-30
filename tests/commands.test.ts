@@ -395,3 +395,17 @@ it.each(["ssh://work:0", "vnc://work:0", "work:65536", "work:0", "work:999999"])
     expect(showToast).toHaveBeenCalledOnce();
   },
 );
+
+it.each(["tel:15551234567", "TEL:1234", "tel:+15551234567", "sms:15551234567", "facetime-audio:15551234567"])(
+  "hands off %s unchanged without requiring a protocol selection",
+  async (link) => {
+    await run(link);
+    expect(open).toHaveBeenCalledWith(link);
+    expect(closeMainWindow).toHaveBeenCalledOnce();
+  },
+);
+
+it("respects an explicit SSH selection for a hostname that resembles a phone scheme", async () => {
+  await run("tel:2222", "ssh");
+  expect(open).toHaveBeenCalledWith("ssh://tel:2222", undefined);
+});
