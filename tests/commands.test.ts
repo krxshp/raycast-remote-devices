@@ -310,3 +310,29 @@ it("retains the explicit VNC port on a direct username and host matching an SSH 
   await run("alex@devbox:5901", "vnc");
   expect(open).toHaveBeenCalledWith("vnc://alex@devbox:5901", undefined);
 });
+
+it.each(["work", "dev_box"])("resolves a direct SSH URL through alias %s for VNC", async (alias) => {
+  vi.mocked(sshConfig.readSshConfigHosts).mockResolvedValue([
+    { alias, host: "workstation.local", username: "config-user", port: 2222 },
+  ]);
+  await run(`ssh://alex@${alias}`, "vnc");
+  expect(open).toHaveBeenCalledWith("vnc://alex@workstation.local", undefined);
+  expect(sshConfig.readSshConfigHosts).toHaveBeenCalledOnce();
+});
+
+it("keeps SSH URLs literal when discovery is off or Custom URL is selected", async () => {
+  getPreferenceValues.mockReturnValue({ includeSshConfig: false });
+  await run("ssh://alex@devbox", "vnc");
+  expect(sshConfig.readSshConfigHosts).not.toHaveBeenCalled();
+  expect(open).toHaveBeenCalledWith("vnc://alex@devbox", undefined);
+  getPreferenceValues.mockReturnValue({});
+  await run("ssh://alex@devbox", "url");
+  expect(open).toHaveBeenLastCalledWith("ssh://alex@devbox");
+});
+
+it("uses the resolved host without the SSH port for direct SSH URL overrides", async () => {
+  await run("ssh://devbox", "rdp");
+  expect(await readFile(open.mock.calls[0][0], "utf8")).toContain("full address:s:100.64.0.25\r\n");
+  await run("ssh://devbox", "rustdesk");
+  expect(open).toHaveBeenLastCalledWith("rustdesk://connection/new/100.64.0.25");
+});
