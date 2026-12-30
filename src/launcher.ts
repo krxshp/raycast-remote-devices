@@ -1,4 +1,5 @@
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { environment, getPreferenceValues, open } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
@@ -59,8 +60,15 @@ export async function writeCachedRdpFile(
   const content = buildRdpFileContent(options);
   const cacheDir = path.join(environment.supportPath, "rdp-cache");
   await mkdir(cacheDir, { recursive: true });
-  const filePath = path.join(cacheDir, `${slugifyLabel(label)}.rdp`);
-  await writeFile(filePath, content, "utf8");
+  const digest = createHash("sha256").update(content).digest("hex").slice(0, 24);
+  const filePath = path.join(cacheDir, `${slugifyLabel(label)}-${digest}.rdp`);
+  const temporaryPath = path.join(cacheDir, `${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporaryPath, content, { mode: 0o600 });
+    await rename(temporaryPath, filePath);
+  } finally {
+    await rm(temporaryPath, { force: true });
+  }
   return filePath;
 }
 
