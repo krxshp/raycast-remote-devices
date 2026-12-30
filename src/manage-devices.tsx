@@ -175,6 +175,19 @@ export default function Command() {
     );
   }
 
+  async function confirmRemoveRecent(recent: RecentConnection) {
+    const confirmed = await confirmAlert({
+      title: `Remove ${recent.label} from Recents?`,
+      message: "This removes the connection from your recent history.",
+      primaryAction: {
+        title: "Remove from Recents",
+        style: Alert.ActionStyle.Destructive,
+      },
+    });
+    if (!confirmed) return;
+    await runUpdate(() => removeRecent(recent.key), "Could Not Update Recents");
+  }
+
   const addDeviceAction = (
     <Action.Push
       title="Add Device"
@@ -448,14 +461,10 @@ export default function Command() {
           />
           <Action
             title="Remove from Recents"
-            icon={Icon.Clock}
+            icon={Icon.Trash}
+            style={Action.Style.Destructive}
             shortcut={Keyboard.Shortcut.Common.Remove}
-            onAction={() =>
-              runUpdate(
-                () => removeRecent(recent.key),
-                "Could Not Update Recents",
-              )
-            }
+            onAction={() => confirmRemoveRecent(recent)}
           />
           <Action
             title="Clear Recents"
