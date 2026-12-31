@@ -1,4 +1,4 @@
-import { glob, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseSshConfig, SshConfigHost } from "./ssh-config-logic";
@@ -42,17 +42,34 @@ function resolveIncludePattern(pattern: string): string {
   return path.join(os.homedir(), ".ssh", expanded);
 }
 
+function globToRegExp(pattern: string): RegExp {
+  let source = "^";
+  for (const character of pattern) {
+    if (character === "*") source += ".*";
+    else if (character === "?") source += ".";
+    else source += character.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`${source}$`);
+}
+
 async function matchingIncludeFiles(pattern: string): Promise<string[]> {
   const resolved = resolveIncludePattern(pattern);
-  if (!resolved.includes("*") && !resolved.includes("?") && !resolved.includes("[")) {
-    return [resolved];
-  }
+  if (!/[*?]/.test(resolved)) return [resolved];
 
-  const matches: string[] = [];
-  for await (const entry of glob(resolved)) {
-    matches.push(entry);
+  const directory = path.dirname(resolved);
+  const basename = path.basename(resolved);
+  if (/[*?]/.test(directory)) return [];
+
+  try {
+    const matcher = globToRegExp(basename);
+    const entries = await readdir(directory);
+    return entries
+      .filter((entry) => matcher.test(entry))
+      .map((entry) => path.join(directory, entry))
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
   }
-  return matches.sort((a, b) => a.localeCompare(b));
 }
 
 async function readConfigFile(filePath: string): Promise<string | undefined> {
