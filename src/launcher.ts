@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { environment, getPreferenceValues, open } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
-import { SavedDevice } from "./devices-logic";
+import { isRdpProfilePath, SavedDevice } from "./devices-logic";
 import {
   buildAnyDeskUrl,
   buildRdpFileContent,
@@ -34,12 +34,13 @@ export type ConnectionTarget = {
   sshAlias?: string;
 };
 
-async function fileExists(filePath: string): Promise<boolean> {
+async function readRdpProfileStat(filePath: string): Promise<"missing" | "invalid" | "ok"> {
+  if (!isRdpProfilePath(filePath)) return "invalid";
   try {
-    await access(filePath);
-    return true;
+    const info = await lstat(filePath);
+    return info.isFile() ? "ok" : "invalid";
   } catch {
-    return false;
+    return "missing";
   }
 }
 
@@ -178,7 +179,14 @@ export async function connectToTarget(target: ConnectionTarget, protocolOverride
     switch (protocol) {
       case "rdp": {
         if (target.rdpFile) {
-          if (!(await fileExists(target.rdpFile))) {
+          const profileState = await readRdpProfileStat(target.rdpFile);
+          if (profileState === "invalid") {
+            await showFailureToast(new Error("Only .rdp or .rdpw profile files can be opened."), {
+              title: "Invalid RDP Profile",
+            });
+            return false;
+          }
+          if (profileState === "missing") {
             await showFailureToast(new Error(`Profile not found: ${target.rdpFile}`), {
               title: "Could Not Find .rdp File",
             });
