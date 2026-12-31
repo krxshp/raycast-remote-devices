@@ -288,10 +288,10 @@ export async function connectToTarget(target: ConnectionTarget, protocolOverride
       host: protocol === "ssh" ? (target.sshAlias ?? target.host) : target.host,
       port: target.port,
       username: target.username,
-      rdpFile: target.rdpFile,
-      rustdeskId: target.rustdeskId,
-      anydeskId: target.anydeskId,
-      customUrl: target.customUrl,
+      rdpFile: protocol === "rdp" ? target.rdpFile : undefined,
+      rustdeskId: protocol === "rustdesk" ? target.rustdeskId : undefined,
+      anydeskId: protocol === "anydesk" ? target.anydeskId : undefined,
+      customUrl: protocol === "url" ? target.customUrl : undefined,
     });
   } catch (error) {
     await showFailureToast(error, { title: "Could Not Update Recents" });
