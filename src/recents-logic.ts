@@ -89,6 +89,20 @@ export function recentStorageKey(protocol: RemoteProtocol, target: string): stri
   return `${recentPrefix}v2:${protocol}:${identity}`;
 }
 
+export function serializeRecentValue(record: RecentConnection): string {
+  return JSON.stringify({
+    label: record.label,
+    protocol: record.protocol,
+    target: record.target,
+    ...recentFieldsForProtocol(record.protocol, record),
+    openedAt: record.openedAt,
+  });
+}
+
+export function recentNeedsRewrite(value: unknown, record: RecentConnection): boolean {
+  return typeof value === "string" && value !== serializeRecentValue(record);
+}
+
 export function parseRecentValue(key: string, value: unknown): RecentConnection | undefined {
   if (!key.startsWith(recentPrefix) || typeof value !== "string") {
     return undefined;
