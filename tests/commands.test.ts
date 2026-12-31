@@ -494,6 +494,29 @@ it("opens a saved .rdpw profile", async () => {
   expect(open).toHaveBeenCalledWith(rdpPath, undefined);
 });
 
+it("keeps the username on a RustDesk recent that still has a host", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:desk": JSON.stringify({
+      protocol: "rustdesk",
+      host: "desk.example",
+      username: "alex",
+      rustdeskId: "123456789",
+      customUrl: "https://user:secret@desk.example/console",
+      pinned: false,
+    }),
+  });
+
+  await run("desk");
+  const stored = JSON.parse(LocalStorage.setItem.mock.calls[0][1] as string) as {
+    username?: string;
+    customUrl?: string;
+    host?: string;
+  };
+  expect(stored.host).toBe("desk.example");
+  expect(stored.username).toBe("alex");
+  expect(stored.customUrl).toBeUndefined();
+});
+
 it("does not copy unused custom URLs into SSH recents", async () => {
   LocalStorage.allItems.mockResolvedValue({
     "device:lab": JSON.stringify({

@@ -94,6 +94,29 @@ it("rewrites stored SSH recents that still contain unused credentials", () => {
   });
 });
 
+it("keeps a RustDesk username when the recent still has a host", () => {
+  const value = JSON.stringify({
+    label: "desk",
+    protocol: "rustdesk",
+    target: "123456789",
+    host: "desk.example",
+    username: "alex",
+    rustdeskId: "123456789",
+    customUrl: "https://user:secret@desk.example/console",
+    openedAt: 1,
+  });
+  expect(parseRecentValue("recent:v2:rustdesk:123456789", value)).toEqual({
+    key: "recent:v2:rustdesk:123456789",
+    label: "desk",
+    protocol: "rustdesk",
+    target: "123456789",
+    host: "desk.example",
+    username: "alex",
+    rustdeskId: "123456789",
+    openedAt: 1,
+  });
+});
+
 it("drops unused credentials when reading an SSH recent", () => {
   const value = JSON.stringify({
     label: "lab",
