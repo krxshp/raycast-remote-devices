@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -61,6 +61,15 @@ Host prod-box
   });
 });
 
+it("accepts IPv6 HostName values with or without brackets", () => {
+  expect(parseSshConfig("Host v6\n  HostName fd12:3456:789a:1::1\n")).toEqual([
+    { alias: "v6", host: "fd12:3456:789a:1::1" },
+  ]);
+  expect(parseSshConfig("Host v6b\n  HostName [fd12:3456:789a:1::1]\n")).toEqual([
+    { alias: "v6b", host: "fd12:3456:789a:1::1" },
+  ]);
+});
+
 it("keeps leading underscores and skips aliases that cannot be used as SSH destinations", () => {
   const hosts = parseSshConfig("Host _lab invalid@name\n  HostName lab.example.com");
   expect(hosts).toEqual([{ alias: "_lab", host: "lab.example.com" }]);
@@ -101,6 +110,31 @@ it("reads hosts from included SSH config files and skips a missing include", asy
     { alias: "included-box", host: "10.0.0.8", username: "sam" },
     { alias: "root-box", host: "10.0.0.7" },
   ]);
+});
+
+it("reads SSH Include globs that use wildcards in directory names", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "rd-ssh-dirglob-"));
+  tempDirs.push(dir);
+  const nestedDir = path.join(dir, "team-a");
+  await mkdir(nestedDir);
+  await writeFile(path.join(nestedDir, "ssh.conf"), "Host team-box\n  HostName 10.0.0.11\n");
+  const root = path.join(dir, "config");
+  await writeFile(root, `Include ${path.join(dir, "*", "ssh.conf")}\n`);
+
+  const hosts = parseSshConfig(await flattenSshConfig(root));
+  expect(hosts).toEqual([{ alias: "team-box", host: "10.0.0.11" }]);
+});
+
+it("does not loop forever when an Include points at a symlink of the same file", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "rd-ssh-link-"));
+  tempDirs.push(dir);
+  const root = path.join(dir, "config");
+  const link = path.join(dir, "config.link");
+  await writeFile(root, `Include ${link}\nHost root-box\n  HostName 10.0.0.7\n`);
+  await symlink(root, link);
+
+  const hosts = parseSshConfig(await flattenSshConfig(root));
+  expect(hosts).toEqual([{ alias: "root-box", host: "10.0.0.7" }]);
 });
 
 it("does not loop forever on cyclic SSH config includes", async () => {

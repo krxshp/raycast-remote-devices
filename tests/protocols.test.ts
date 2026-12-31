@@ -117,6 +117,17 @@ describe("builders and parsers", () => {
       host: "fd7a:115c:a1e0::1",
       port: 3389,
     });
+
+    expect(parseRdpFileContent("full address:s:10.0.0.8\r\nserver port:i:3390\r\nusername:s:alex\r\n")).toEqual({
+      host: "10.0.0.8",
+      port: 3390,
+      username: "alex",
+    });
+
+    expect(parseRdpFileContent("server port:i:3390\r\nfull address:s:10.0.0.8:3391\r\n")).toEqual({
+      host: "10.0.0.8",
+      port: 3391,
+    });
   });
 
   it("detects explicit URLs, user@host, and protocol-overridden bare targets", () => {

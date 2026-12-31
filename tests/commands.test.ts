@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -440,6 +440,41 @@ it("refuses to open a directory even when its name ends in .rdp", async () => {
   });
 
   await run("lab");
+  expect(open).not.toHaveBeenCalled();
+  expect(showFailureToast).toHaveBeenCalledOnce();
+});
+
+it("opens a saved .rdp profile through a symlink", async () => {
+  const realPath = path.join(tempDir, "real-workstation.rdp");
+  const linkPath = path.join(tempDir, "linked-workstation.rdp");
+  await writeFile(realPath, "full address:s:100.64.0.10\r\n", "utf8");
+  await symlink(realPath, linkPath);
+  LocalStorage.allItems.mockResolvedValue({
+    "device:linked": JSON.stringify({
+      protocol: "rdp",
+      rdpFile: linkPath,
+      pinned: false,
+    }),
+  });
+
+  await run("linked");
+  expect(open).toHaveBeenCalledWith(linkPath, undefined);
+});
+
+it("refuses a symlink whose name ends in .rdp but points at a directory", async () => {
+  const dirPath = path.join(tempDir, "folder-target");
+  const linkPath = path.join(tempDir, "folder-link.rdp");
+  await mkdir(dirPath);
+  await symlink(dirPath, linkPath);
+  LocalStorage.allItems.mockResolvedValue({
+    "device:linked": JSON.stringify({
+      protocol: "rdp",
+      rdpFile: linkPath,
+      pinned: false,
+    }),
+  });
+
+  await run("linked");
   expect(open).not.toHaveBeenCalled();
   expect(showFailureToast).toHaveBeenCalledOnce();
 });

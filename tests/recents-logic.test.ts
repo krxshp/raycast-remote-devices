@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { collectRecents, parseRecentValue, recentLimit, recentStorageKey } from "../src/recents-logic";
+import {
+  collectRecents,
+  parseRecentValue,
+  recentLimit,
+  recentNeedsRewrite,
+  recentStorageKey,
+  serializeRecentValue,
+} from "../src/recents-logic";
 
 describe("recents logic", () => {
   it("parses valid entries including AnyDesk and flags corrupt ones as stale", () => {
@@ -64,6 +71,27 @@ it("distinguishes case-sensitive URLs, profile paths and usernames while folding
   expect(recentStorageKey("rdp", "/tmp/A.rdp")).not.toBe(recentStorageKey("rdp", "/tmp/a.rdp"));
   expect(recentStorageKey("ssh", "Alex@host")).not.toBe(recentStorageKey("ssh", "alex@host"));
   expect(recentStorageKey("ssh", "Alex@HOST")).toBe(recentStorageKey("ssh", "Alex@host"));
+});
+
+it("rewrites stored SSH recents that still contain unused credentials", () => {
+  const value = JSON.stringify({
+    label: "lab",
+    protocol: "ssh",
+    target: "lab.example",
+    host: "lab.example",
+    customUrl: "https://user:secret@lab.example/console",
+    openedAt: 1,
+  });
+  const parsed = parseRecentValue("recent:v2:ssh:lab.example", value);
+  expect(parsed).toBeDefined();
+  expect(recentNeedsRewrite(value, parsed!)).toBe(true);
+  expect(JSON.parse(serializeRecentValue(parsed!))).toEqual({
+    label: "lab",
+    protocol: "ssh",
+    target: "lab.example",
+    host: "lab.example",
+    openedAt: 1,
+  });
 });
 
 it("drops unused credentials when reading an SSH recent", () => {
