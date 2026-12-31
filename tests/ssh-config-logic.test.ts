@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { flattenSshConfig } from "../src/ssh-config";
 import { findSshConfigHost, parseSshConfig } from "../src/ssh-config-logic";
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
 
 describe("ssh config parsing", () => {
   it("parses literal hosts, skips wildcards and Match blocks, and applies first-match-wins", () => {
@@ -61,4 +71,46 @@ it("prefers an exact SSH alias over a different entry's hostname", () => {
     "Host alpha\n  HostName work\n  User admin\nHost work\n  HostName workstation.local\n  User dev",
   );
   expect(findSshConfigHost(hosts, "WORK")).toEqual({ alias: "work", host: "workstation.local", username: "dev" });
+});
+
+it("reads hosts from included SSH config files and skips a missing include", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "rd-ssh-"));
+  tempDirs.push(dir);
+  const included = path.join(dir, "extra.conf");
+  const nestedDir = path.join(dir, "config.d");
+  await mkdir(nestedDir);
+  const nested = path.join(nestedDir, "lab.conf");
+  const root = path.join(dir, "config");
+  await writeFile(included, "Host included-box\n  HostName 10.0.0.8\n  User sam\n");
+  await writeFile(nested, "Host glob-box\n  HostName 10.0.0.9\n");
+  await writeFile(
+    root,
+    [
+      `Include ${included}`,
+      `Include ${path.join(nestedDir, "*.conf")}`,
+      "Include missing.conf",
+      "Host root-box",
+      "  HostName 10.0.0.7",
+      "",
+    ].join("\n"),
+  );
+
+  const hosts = parseSshConfig(await flattenSshConfig(root));
+  expect(hosts).toEqual([
+    { alias: "glob-box", host: "10.0.0.9" },
+    { alias: "included-box", host: "10.0.0.8", username: "sam" },
+    { alias: "root-box", host: "10.0.0.7" },
+  ]);
+});
+
+it("does not loop forever on cyclic SSH config includes", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "rd-ssh-cycle-"));
+  tempDirs.push(dir);
+  const first = path.join(dir, "config");
+  const second = path.join(dir, "other.conf");
+  await writeFile(first, `Include ${second}\nHost first-box\n  HostName 10.0.0.1\n`);
+  await writeFile(second, `Include ${first}\nHost second-box\n  HostName 10.0.0.2\n`);
+
+  const hosts = parseSshConfig(await flattenSshConfig(first));
+  expect(hosts.map((entry) => entry.alias).sort()).toEqual(["first-box", "second-box"]);
 });

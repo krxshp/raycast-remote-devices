@@ -66,6 +66,26 @@ it("distinguishes case-sensitive URLs, profile paths and usernames while folding
   expect(recentStorageKey("ssh", "Alex@HOST")).toBe(recentStorageKey("ssh", "Alex@host"));
 });
 
+it("drops unused credentials when reading an SSH recent", () => {
+  const value = JSON.stringify({
+    label: "lab",
+    protocol: "ssh",
+    target: "lab.example",
+    host: "lab.example",
+    customUrl: "https://user:secret@lab.example/console",
+    rustdeskId: "123456789",
+    openedAt: 1,
+  });
+  expect(parseRecentValue("recent:v2:ssh:lab.example", value)).toEqual({
+    key: "recent:v2:ssh:lab.example",
+    label: "lab",
+    protocol: "ssh",
+    target: "lab.example",
+    host: "lab.example",
+    openedAt: 1,
+  });
+});
+
 it("keeps distinct legacy targets and drops only the older duplicate after reopening", () => {
   const oldKey = "recent:url:https://host/a";
   const upper = "https://host/A";

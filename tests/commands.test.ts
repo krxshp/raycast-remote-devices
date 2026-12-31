@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -306,9 +306,9 @@ it("uses the configured HostName for a saved SSH alias with a VNC override", asy
   expect(open).toHaveBeenCalledWith("vnc://alex@100.64.0.25", undefined);
 });
 
-it("retains the explicit VNC port on a direct username and host matching an SSH alias", async () => {
+it("resolves a direct username and SSH alias while keeping the explicit VNC port", async () => {
   await run("alex@devbox:5901", "vnc");
-  expect(open).toHaveBeenCalledWith("vnc://alex@devbox:5901", undefined);
+  expect(open).toHaveBeenCalledWith("vnc://alex@100.64.0.25:5901", undefined);
 });
 
 it.each(["work", "dev_box"])("resolves a direct SSH URL through alias %s for VNC", async (alias) => {
@@ -364,7 +364,7 @@ it("keeps both RustDesk endpoints when an SSH alias resolves to the same host on
 it.each([
   ["123456789", "123456789"],
   ["desk.example", "desk.example:21119"],
-  ["desk.example:21118", "desk.example:21118"],
+  ["desk.example:21118", "desk.example:21119"],
   ["2001:db8::1", "[2001:db8::1]:21119"],
 ])("uses the launched RustDesk destination for the recent key and display of %s", async (rustdeskId, endpoint) => {
   LocalStorage.allItems.mockResolvedValue({
@@ -408,4 +408,110 @@ it.each(["tel:15551234567", "TEL:1234", "tel:+15551234567", "sms:15551234567", "
 it("respects an explicit SSH selection for a hostname that resembles a phone scheme", async () => {
   await run("tel:2222", "ssh");
   expect(open).toHaveBeenCalledWith("ssh://tel:2222", undefined);
+});
+
+it("ignores a saved non-RDP path and falls back to the host profile", async () => {
+  const fakePath = path.join(tempDir, "payload.txt");
+  await writeFile(fakePath, "not a profile", "utf8");
+  LocalStorage.allItems.mockResolvedValue({
+    "device:lab": JSON.stringify({
+      protocol: "rdp",
+      host: "100.64.0.10",
+      rdpFile: fakePath,
+      pinned: false,
+    }),
+  });
+
+  await run("lab");
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0][0]).not.toBe(fakePath);
+  expect(String(open.mock.calls[0][0]).endsWith(".rdp")).toBe(true);
+});
+
+it("refuses to open a directory even when its name ends in .rdp", async () => {
+  const dirPath = path.join(tempDir, "folder.rdp");
+  await mkdir(dirPath);
+  LocalStorage.allItems.mockResolvedValue({
+    "device:lab": JSON.stringify({
+      protocol: "rdp",
+      rdpFile: dirPath,
+      pinned: false,
+    }),
+  });
+
+  await run("lab");
+  expect(open).not.toHaveBeenCalled();
+  expect(showFailureToast).toHaveBeenCalledOnce();
+});
+
+it("opens a saved .rdpw profile", async () => {
+  const rdpPath = path.join(tempDir, "cloud.rdpw");
+  await writeFile(rdpPath, "full address:s:100.64.0.10\r\n", "utf8");
+  LocalStorage.allItems.mockResolvedValue({
+    "device:cloud": JSON.stringify({
+      protocol: "rdp",
+      rdpFile: rdpPath,
+      pinned: false,
+    }),
+  });
+
+  await run("cloud");
+  expect(open).toHaveBeenCalledWith(rdpPath, undefined);
+});
+
+it("does not copy unused custom URLs into SSH recents", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:lab": JSON.stringify({
+      protocol: "ssh",
+      host: "lab.example",
+      customUrl: "https://user:secret@lab.example/console",
+      pinned: false,
+    }),
+  });
+
+  await run("lab");
+  const stored = JSON.parse(LocalStorage.setItem.mock.calls[0][1] as string) as { customUrl?: string };
+  expect(stored.customUrl).toBeUndefined();
+});
+
+it("still connects to a saved device when the optional RDP folder cannot be read", async () => {
+  const folderPath = path.join(tempDir, "not-a-folder");
+  await writeFile(folderPath, "nope", "utf8");
+  getPreferenceValues.mockReturnValue({ rdpFolder: folderPath });
+  LocalStorage.allItems.mockResolvedValue({
+    "device:office": JSON.stringify({
+      protocol: "ssh",
+      host: "office.example",
+      pinned: false,
+    }),
+  });
+
+  await run("office");
+  expect(open).toHaveBeenCalledWith("ssh://office.example", undefined);
+  expect(showFailureToast).not.toHaveBeenCalled();
+});
+
+it("still connects to a direct host when the optional RDP folder cannot be read", async () => {
+  const folderPath = path.join(tempDir, "not-a-folder");
+  await writeFile(folderPath, "nope", "utf8");
+  getPreferenceValues.mockReturnValue({ rdpFolder: folderPath });
+
+  await run("workstation.local:3390", "rdp");
+  expect(open).toHaveBeenCalledOnce();
+  expect(await readFile(open.mock.calls[0][0] as string, "utf8")).toContain(
+    "full address:s:workstation.local:3390\r\n",
+  );
+});
+
+it("resolves alias:port through SSH config when RDP is selected", async () => {
+  await run("devbox:3390", "rdp");
+  expect(await readFile(open.mock.calls[0][0] as string, "utf8")).toContain("full address:s:100.64.0.25:3390\r\n");
+});
+
+it("keeps an embedded RustDesk host port when no Port override is saved", async () => {
+  LocalStorage.allItems.mockResolvedValue({
+    "device:desk": JSON.stringify({ protocol: "rustdesk", rustdeskId: "desk.example:21118", pinned: false }),
+  });
+  await run("desk");
+  expect(open).toHaveBeenCalledWith("rustdesk://connection/new/desk.example:21118");
 });

@@ -5,7 +5,9 @@ import {
   deviceAddress,
   deviceSummary,
   findDeviceByNickname,
+  isRdpProfilePath,
   normalizeNickname,
+  normalizeRdpFilePath,
   parseDeviceValue,
   serializeDeviceValue,
 } from "../src/devices-logic";
@@ -108,4 +110,21 @@ it("copies the selected protocol's destination on a device with multiple connect
   expect(deviceAddress({ ...device, protocol: "rdp" })).toBe(device.rdpFile);
   expect(deviceAddress({ ...device, protocol: "url" })).toBe(device.customUrl);
   expect(deviceAddress({ ...device, protocol: "vnc" })).toBe("lab.example:5901");
+});
+
+it("accepts only .rdp and .rdpw profile paths", () => {
+  expect(isRdpProfilePath("/profiles/lab.rdp")).toBe(true);
+  expect(isRdpProfilePath("/profiles/cloud.RDPW")).toBe(true);
+  expect(normalizeRdpFilePath(" /profiles/lab.rdp ")).toBe("/profiles/lab.rdp");
+  expect(normalizeRdpFilePath("/usr/bin/open")).toBeUndefined();
+  expect(normalizeRdpFilePath("/profiles/lab.rdp.txt")).toBeUndefined();
+  expect(
+    parseDeviceValue(
+      JSON.stringify({ protocol: "rdp", rdpFile: "/tmp/payload.sh", host: "100.64.0.10", pinned: false }),
+    ),
+  ).toEqual({
+    protocol: "rdp",
+    host: "100.64.0.10",
+    pinned: false,
+  });
 });

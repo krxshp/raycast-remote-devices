@@ -13,6 +13,7 @@ const { confirmAlert, revalidate } = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useState: (initial: unknown) => [initial, vi.fn()],
+  useEffect: () => undefined,
 }));
 
 vi.mock("@raycast/api", async (importOriginal) => ({
@@ -83,12 +84,8 @@ function findAction(node: ReactNode, title: string): ActionProps["onAction"] {
     return undefined;
   }
   if (!isValidElement<ActionProps>(node)) return undefined;
-  if (node.props.title === title && node.props.onAction)
-    return node.props.onAction;
-  return (
-    findAction(node.props.children, title) ??
-    findAction(node.props.actions, title)
-  );
+  if (node.props.title === title && node.props.onAction) return node.props.onAction;
+  return findAction(node.props.children, title) ?? findAction(node.props.actions, title);
 }
 
 beforeEach(() => {
@@ -116,28 +113,23 @@ it.each([
     prompt: "Clear Recents?",
     keys: [recent.key, "recent:rdp:other.example"],
   },
-])(
-  "confirms $action before changing storage",
-  async ({ action, prompt, keys }) => {
-    const run = findAction(ManageDevices(), action);
-    expect(run).toBeTypeOf("function");
+])("confirms $action before changing storage", async ({ action, prompt, keys }) => {
+  const run = findAction(ManageDevices(), action);
+  expect(run).toBeTypeOf("function");
 
-    confirmAlert.mockResolvedValueOnce(false);
-    await run?.();
-    expect(confirmAlert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: prompt,
-        primaryAction: { title: action, style: "destructive" },
-      }),
-    );
-    expect(LocalStorage.removeItem).not.toHaveBeenCalled();
-    expect(revalidate).not.toHaveBeenCalled();
+  confirmAlert.mockResolvedValueOnce(false);
+  await run?.();
+  expect(confirmAlert).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: prompt,
+      primaryAction: { title: action, style: "destructive" },
+    }),
+  );
+  expect(LocalStorage.removeItem).not.toHaveBeenCalled();
+  expect(revalidate).not.toHaveBeenCalled();
 
-    confirmAlert.mockResolvedValueOnce(true);
-    await run?.();
-    expect(LocalStorage.removeItem.mock.calls).toEqual(
-      keys.map((key) => [key]),
-    );
-    expect(revalidate).toHaveBeenCalledTimes(2);
-  },
-);
+  confirmAlert.mockResolvedValueOnce(true);
+  await run?.();
+  expect(LocalStorage.removeItem.mock.calls).toEqual(keys.map((key) => [key]));
+  expect(revalidate).toHaveBeenCalledTimes(2);
+});
