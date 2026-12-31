@@ -61,6 +61,7 @@ export function recentFieldsForProtocol(
       return {
         ...(fields.host ? { host: fields.host } : {}),
         ...(fields.port ? { port: fields.port } : {}),
+        ...(fields.host && fields.username ? { username: fields.username } : {}),
         ...(fields.rustdeskId ? { rustdeskId: fields.rustdeskId } : {}),
       };
     case "anydesk":
