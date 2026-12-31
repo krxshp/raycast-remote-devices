@@ -118,8 +118,8 @@ export function resolveConnectionTarget(
   sshHosts: SshConfigHost[],
   directPort?: number,
 ): ConnectionTarget {
-  if (target.protocol !== "ssh" || !["rdp", "vnc", "rustdesk"].includes(protocol)) return target;
-  if (target.sshAlias) return { ...target, port: undefined };
+  if (!["rdp", "vnc", "rustdesk"].includes(protocol)) return target;
+  if (target.sshAlias) return { ...target, port: directPort };
 
   const alias = target.host?.toLowerCase();
   const match = sshHosts.find((entry) => entry.alias.toLowerCase() === alias);
@@ -128,7 +128,7 @@ export function resolveConnectionTarget(
   return {
     ...target,
     host: match.host,
-    port: directPort,
+    port: target.protocol === "ssh" ? directPort : (target.port ?? directPort),
     username: target.username ?? match.username,
   };
 }
