@@ -1,4 +1,6 @@
 import { LocalStorage } from "@raycast/api";
+import { pingFarhopCli, readFarhopJson } from "./farhop-cli";
+import { mapFarhopRecents } from "./farhop-map";
 import { RemoteProtocol } from "./protocols";
 import {
   collectRecents,
@@ -12,7 +14,7 @@ import {
 
 export type { RecentConnection };
 
-export async function readRecents(): Promise<RecentConnection[]> {
+async function readLocalRecents(): Promise<RecentConnection[]> {
   const items = (await LocalStorage.allItems()) as Record<string, unknown>;
   const { recents, staleKeys } = collectRecents(items);
   await Promise.all(staleKeys.map((staleKey) => LocalStorage.removeItem(staleKey)));
@@ -22,6 +24,17 @@ export async function readRecents(): Promise<RecentConnection[]> {
       .map((recent) => LocalStorage.setItem(recent.key, serializeRecentValue(recent))),
   );
   return recents;
+}
+
+export async function readRecents(): Promise<RecentConnection[]> {
+  if (await pingFarhopCli()) {
+    try {
+      return mapFarhopRecents(await readFarhopJson("list-recents"));
+    } catch {
+      // Keep the current LocalStorage recents if Farhop is installed but unreadable.
+    }
+  }
+  return readLocalRecents();
 }
 
 export async function recordRecent(entry: {
