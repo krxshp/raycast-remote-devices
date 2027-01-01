@@ -1,5 +1,6 @@
 import { LocalStorage } from "@raycast/api";
-import { pingFarhopCli, readFarhopJson } from "./farhop-cli";
+import { farhopBackendReady } from "./farhop-backend";
+import { readFarhopJson } from "./farhop-cli";
 import { mapFarhopRecents, toFarhopRecentInput } from "./farhop-map";
 import { RemoteProtocol } from "./protocols";
 import {
@@ -27,7 +28,7 @@ async function readLocalRecents(): Promise<RecentConnection[]> {
 }
 
 export async function readRecents(): Promise<RecentConnection[]> {
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     try {
       return mapFarhopRecents(await readFarhopJson("list-recents"));
     } catch {
@@ -49,7 +50,7 @@ export async function recordRecent(entry: {
   anydeskId?: string;
   customUrl?: string;
 }): Promise<void> {
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     await readFarhopJson("record-recent", JSON.stringify(toFarhopRecentInput(entry)));
     return;
   }
@@ -70,7 +71,7 @@ export async function recordRecent(entry: {
 }
 
 export async function removeRecent(key: string): Promise<void> {
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     await readFarhopJson("remove-recent", JSON.stringify({ recent_id: key }));
     return;
   }
@@ -78,7 +79,7 @@ export async function removeRecent(key: string): Promise<void> {
 }
 
 export async function clearRecents(): Promise<void> {
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     await readFarhopJson("clear-recents", "{}");
     return;
   }

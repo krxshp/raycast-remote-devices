@@ -11,7 +11,8 @@ import {
   SavedDeviceRecord,
   serializeDeviceValue,
 } from "./devices-logic";
-import { pingFarhopCli, readFarhopJson } from "./farhop-cli";
+import { farhopBackendReady } from "./farhop-backend";
+import { readFarhopJson } from "./farhop-cli";
 import { FarhopDevice, farhopDeviceId, findFarhopDevice, mapFarhopDevices, toFarhopDeviceInput } from "./farhop-map";
 import {
   normalizeAnyDeskTarget,
@@ -80,7 +81,7 @@ async function readLocalDevices(): Promise<SavedDevice[]> {
 }
 
 export async function readDevices(): Promise<SavedDevice[]> {
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     try {
       return mapFarhopDevices(await readFarhopJson("list-devices"));
     } catch {
@@ -110,7 +111,7 @@ export async function upsertDevice(input: {
   }
 
   const previous = normalizeNickname(input.previousNickname);
-  const farhop = await pingFarhopCli();
+  const farhop = await farhopBackendReady();
   const farhopExisting = farhop && previous ? await readFarhopDeviceRecord(previous) : undefined;
   const existing = farhop ? farhopExisting?.record : previous ? await readDeviceRecord(previous) : undefined;
   if (input.previousNickname !== undefined && !existing) {
@@ -167,7 +168,7 @@ export async function upsertDevice(input: {
 export async function setDevicePinned(nickname: string, pinned: boolean): Promise<void> {
   const key = normalizeNickname(nickname);
   if (!key) return;
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     const existing = await readFarhopDeviceRecord(key);
     if (!existing) return;
     await readFarhopJson("set-pinned", JSON.stringify({ device_id: existing.id, pinned }));
@@ -181,7 +182,7 @@ export async function setDevicePinned(nickname: string, pinned: boolean): Promis
 export async function removeDevice(nickname: string): Promise<void> {
   const key = normalizeNickname(nickname);
   if (!key) return;
-  if (await pingFarhopCli()) {
+  if (await farhopBackendReady()) {
     const existing = await readFarhopDeviceRecord(key);
     if (!existing) return;
     await readFarhopJson("delete-device", JSON.stringify({ device_id: existing.id }));
