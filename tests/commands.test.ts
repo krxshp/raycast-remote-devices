@@ -6,16 +6,18 @@ import { showFailureToast } from "@raycast/utils";
 import { LocalStorage, closeMainWindow, getPreferenceValues, open, showToast } from "./raycast-api";
 import * as sshConfig from "../src/ssh-config";
 import connectDevice from "../src/connect-device";
+import { mockFarhop } from "./farhop-fixture";
 
 vi.mock("@raycast/utils", () => ({ showFailureToast: vi.fn() }));
 
 let tempDir: string;
+let farhop: ReturnType<typeof mockFarhop>;
 
 beforeEach(async () => {
   vi.resetAllMocks();
   tempDir = await mkdtemp(path.join(os.tmpdir(), "rd-cmd-test-"));
   getPreferenceValues.mockReturnValue({});
-  LocalStorage.allItems.mockResolvedValue({});
+  farhop = mockFarhop();
   vi.spyOn(sshConfig, "readSshConfigHosts").mockResolvedValue([
     {
       alias: "devbox",
@@ -53,7 +55,7 @@ it("opens an existing saved .rdp profile with the configured RDP app", async () 
 
   await run("Workstation");
   expect(open).toHaveBeenCalledWith(rdpPath, rdpApp);
-  expect(LocalStorage.setItem).toHaveBeenCalledOnce();
+  expect(farhop.recordRecent).toHaveBeenCalledOnce();
   expect(closeMainWindow).toHaveBeenCalledOnce();
 });
 
@@ -193,7 +195,7 @@ it("keeps failed launches out of recents and rejects unknown queries", async () 
   await run("ssh://alex@100.64.0.10");
   expect(showFailureToast).toHaveBeenCalledOnce();
   expect(closeMainWindow).not.toHaveBeenCalled();
-  expect(LocalStorage.setItem).not.toHaveBeenCalled();
+  expect(farhop.recordRecent).not.toHaveBeenCalled();
 });
 
 it("reads the host, port and username from Windows RDP profiles during discovery", async () => {
@@ -204,9 +206,11 @@ it("reads the host, port and username from Windows RDP profiles during discovery
   getPreferenceValues.mockReturnValue({ rdpFolder: tempDir });
   await run("windows-export");
   expect(open).toHaveBeenCalledWith(rdpPath, undefined);
-  expect(LocalStorage.setItem).toHaveBeenCalledWith(
-    expect.stringMatching(/^recent:v2:rdp:/),
-    expect.stringContaining('"host":"lab.example","port":3390,"username":"alex"'),
+  expect(farhop.recordRecent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      target_key: expect.stringMatching(/^rdp:/),
+      payload_json: expect.stringContaining('"host":"lab.example","port":3390,"username":"alex"'),
+    }),
   );
 });
 
@@ -216,8 +220,8 @@ it.each([
   { protocol: "rdp", ports: [3389, 3390] },
 ])("records distinct recent keys for $protocol connections to different ports", async ({ protocol, ports }) => {
   for (const port of ports) await run(`[2001:db8::1]:${port}`, protocol);
-  expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual(
-    ports.map((port) => `recent:v2:${protocol}:[2001:db8::1]:${port}`),
+  expect(farhop.recordRecent.mock.calls.map(([entry]) => entry.target_key)).toEqual(
+    ports.map((port) => `${protocol}:[2001:db8::1]:${port}`),
   );
 });
 
@@ -355,9 +359,9 @@ it("keeps an explicit URL port when resolving an alias for RustDesk", async () =
 it("keeps both RustDesk endpoints when an SSH alias resolves to the same host on different ports", async () => {
   await run("ssh://devbox:21118", "rustdesk");
   await run("ssh://devbox:21119", "rustdesk");
-  expect(LocalStorage.setItem.mock.calls.map(([key]) => key)).toEqual([
-    "recent:v2:rustdesk:100.64.0.25:21118",
-    "recent:v2:rustdesk:100.64.0.25:21119",
+  expect(farhop.recordRecent.mock.calls.map(([entry]) => entry.target_key)).toEqual([
+    "rustdesk:100.64.0.25:21118",
+    "rustdesk:100.64.0.25:21119",
   ]);
 });
 
@@ -372,9 +376,9 @@ it.each([
   });
   await run("desk");
   expect(open).toHaveBeenCalledWith(`rustdesk://connection/new/${endpoint}`);
-  const [key, value] = LocalStorage.setItem.mock.calls[0];
-  expect(key).toBe(`recent:v2:rustdesk:${endpoint}`);
-  expect(JSON.parse(value).target).toBe(endpoint);
+  const [{ target_key: key, payload_json: value }] = farhop.recordRecent.mock.calls[0];
+  expect(key).toBe(`rustdesk:${endpoint}`);
+  expect(JSON.parse(value).query).toBe(endpoint);
 });
 
 it("keeps generated RDP profiles for different ports separate until the client reads them", async () => {
@@ -391,7 +395,7 @@ it.each(["ssh://work:0", "vnc://work:0", "work:65536", "work:0", "work:999999"])
   async (query) => {
     await run(query);
     expect(open).not.toHaveBeenCalled();
-    expect(LocalStorage.setItem).not.toHaveBeenCalled();
+    expect(farhop.recordRecent).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledOnce();
   },
 );
@@ -507,14 +511,14 @@ it("keeps the username on a RustDesk recent that still has a host", async () => 
   });
 
   await run("desk");
-  const stored = JSON.parse(LocalStorage.setItem.mock.calls[0][1] as string) as {
+  const stored = JSON.parse(farhop.recordRecent.mock.calls[0][0].payload_json) as {
     username?: string;
-    customUrl?: string;
+    custom_url?: string;
     host?: string;
   };
   expect(stored.host).toBe("desk.example");
   expect(stored.username).toBe("alex");
-  expect(stored.customUrl).toBeUndefined();
+  expect(stored.custom_url).toBeUndefined();
 });
 
 it("does not copy unused custom URLs into SSH recents", async () => {
@@ -528,8 +532,8 @@ it("does not copy unused custom URLs into SSH recents", async () => {
   });
 
   await run("lab");
-  const stored = JSON.parse(LocalStorage.setItem.mock.calls[0][1] as string) as { customUrl?: string };
-  expect(stored.customUrl).toBeUndefined();
+  const stored = JSON.parse(farhop.recordRecent.mock.calls[0][0].payload_json) as { custom_url?: string };
+  expect(stored.custom_url).toBeUndefined();
 });
 
 it("still connects to a saved device when the optional RDP folder cannot be read", async () => {

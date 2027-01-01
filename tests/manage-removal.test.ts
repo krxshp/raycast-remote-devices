@@ -4,6 +4,7 @@ import ManageDevices from "../src/manage-devices";
 import { readDevices } from "../src/devices";
 import { readRecents } from "../src/recents";
 import { LocalStorage } from "./raycast-api";
+import { mockFarhop } from "./farhop-fixture";
 
 const { confirmAlert, revalidate } = vi.hoisted(() => ({
   confirmAlert: vi.fn(),
@@ -88,32 +89,21 @@ function findAction(node: ReactNode, title: string): ActionProps["onAction"] {
   return findAction(node.props.children, title) ?? findAction(node.props.actions, title);
 }
 
+let farhop: ReturnType<typeof mockFarhop>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  farhop = mockFarhop();
   LocalStorage.allItems.mockResolvedValue({
-    "device:workstation": "{}",
-    [recent.key]: "{}",
-    "recent:rdp:other.example": "{}",
+    "device:workstation": JSON.stringify({ protocol: "ssh", host: "workstation.example", pinned: false }),
   });
 });
 
 it.each([
-  {
-    action: "Remove Device",
-    prompt: "Remove workstation?",
-    keys: ["device:workstation"],
-  },
-  {
-    action: "Remove from Recents",
-    prompt: "Remove lab from Recents?",
-    keys: [recent.key],
-  },
-  {
-    action: "Clear Recents",
-    prompt: "Clear Recents?",
-    keys: [recent.key, "recent:rdp:other.example"],
-  },
-])("confirms $action before changing storage", async ({ action, prompt, keys }) => {
+  { action: "Remove Device", prompt: "Remove workstation?", mutation: "deleteDevice", args: ["1"] },
+  { action: "Remove from Recents", prompt: "Remove lab from Recents?", mutation: "removeRecent", args: [recent.key] },
+  { action: "Clear Recents", prompt: "Clear Recents?", mutation: "clearRecents", args: [] },
+] as const)("confirms $action before changing storage", async ({ action, prompt, mutation, args }) => {
   const run = findAction(ManageDevices(), action);
   expect(run).toBeTypeOf("function");
 
@@ -125,11 +115,11 @@ it.each([
       primaryAction: { title: action, style: "destructive" },
     }),
   );
-  expect(LocalStorage.removeItem).not.toHaveBeenCalled();
+  expect(farhop[mutation]).not.toHaveBeenCalled();
   expect(revalidate).not.toHaveBeenCalled();
 
   confirmAlert.mockResolvedValueOnce(true);
   await run?.();
-  expect(LocalStorage.removeItem.mock.calls).toEqual(keys.map((key) => [key]));
+  expect(farhop[mutation]).toHaveBeenCalledExactlyOnceWith(...args);
   expect(revalidate).toHaveBeenCalledTimes(2);
 });

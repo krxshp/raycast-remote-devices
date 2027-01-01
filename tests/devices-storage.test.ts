@@ -1,30 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { LocalStorage } from "./raycast-api";
-import {
-  readDevices,
-  removeDevice,
-  setDevicePinned,
-  upsertDevice,
-} from "../src/devices";
-
-let store: Map<string, string | number | boolean>;
+import { mockFarhop } from "./farhop-fixture";
+import { readDevices, removeDevice, setDevicePinned, upsertDevice } from "../src/devices";
 
 beforeEach(() => {
-  store = new Map();
-  LocalStorage.getItem.mockImplementation(async (key: string) =>
-    store.get(key),
-  );
-  LocalStorage.setItem.mockImplementation(
-    async (key: string, value: string | number | boolean) => {
-      store.set(key, value);
-    },
-  );
-  LocalStorage.removeItem.mockImplementation(async (key: string) => {
-    store.delete(key);
-  });
-  LocalStorage.allItems.mockImplementation(async () =>
-    Object.fromEntries(store.entries()),
-  );
+  mockFarhop();
 });
 
 describe("device storage", () => {

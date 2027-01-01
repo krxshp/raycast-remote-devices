@@ -103,9 +103,17 @@ All standard actions use Raycast's built-in cross-platform `Common` shortcuts so
 | Refresh Lists    | Raycast `Common.Refresh`                             |
 | Copy SSH Command | `Cmd + Opt + S` (macOS) / `Ctrl + Alt + S` (Windows) |
 
+## Farhop Backend
+
+This branch requires the [Farhop CLI](https://github.com/krxshp/farhop) for saved devices and Recents. Build it from Farhop's `dev` branch with `cargo build --release -p farhop-cli`. Put `farhop-cli` on Raycast's PATH or set `FARHOP_CLI` to its absolute path in Raycast's environment. On Windows the binary is `farhop-cli.exe`. Keep Raycast and the Farhop app pointed at the same data directory.
+
+On first use, the extension imports saved shortcuts and recent connections into Farhop. It keeps the original Raycast data as a backup. If Farhop cannot start or the import fails, the extension shows an error and retries initialization on the next attempt. Fix any invalid entries reported by Farhop before retrying. Farhop rejects URLs with embedded credentials. Farhop normalizes tags to lowercase. Edit devices with multiple endpoints or tags in Farhop. Clearing Recents also clears them in Farhop.
+
+To run the suite against a real CLI, set `REMOTE_DEVICES_TEST_FARHOP_CLI` to the absolute binary path and run `npm test`. The integration test creates and cleans up its own temporary Farhop database.
+
 ## Privacy & Security
 
-- Saved nicknames, targets, tags, pins, and recent history stay on this computer. Without the Farhop CLI they stay in local Raycast storage. If `farhop-cli` is installed, the extension imports those saved shortcuts and recents into Farhop and then reads and writes them there. Local Raycast storage is kept as a backup and is used again only if that import fails.
+- Saved nicknames, targets, tags, pins, and history are stored in Farhop’s local database. Existing Raycast storage is retained as a migration backup.
 - Generated `.rdp` files are written only inside the extension's local Raycast support directory (`rdp-cache/`) with `prompt for credentials:i:1`.
 - `~/.ssh/config` and **.rdp Files Folder** are strictly read-only.
 - The extension does not request credentials, make network requests, or include analytics. Custom URLs are saved locally with their parameters. Use links without embedded passwords or tokens.

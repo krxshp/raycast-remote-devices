@@ -8,7 +8,7 @@ const maxOutputBytes = 2_000_000;
 
 export type FarhopCliRunner = (command: string, stdin?: string) => Promise<string>;
 
-let cachedCliPath: string | null | undefined;
+let cachedCliPath: string | undefined;
 let runnerOverride: FarhopCliRunner | undefined;
 
 export function setFarhopCliRunnerForTests(runner: FarhopCliRunner | undefined): void {
@@ -54,14 +54,13 @@ async function fileExists(filePath: string): Promise<boolean> {
 }
 
 export async function findFarhopCli(): Promise<string | undefined> {
-  if (cachedCliPath !== undefined) return cachedCliPath ?? undefined;
+  if (cachedCliPath !== undefined) return cachedCliPath;
   for (const candidate of candidateCliPaths()) {
     if (await fileExists(candidate)) {
       cachedCliPath = candidate;
       return candidate;
     }
   }
-  cachedCliPath = null;
   return undefined;
 }
 
@@ -113,8 +112,10 @@ export async function runFarhopCli(command: string, stdin?: string): Promise<str
       else finish(new Error(stderr.trim() || `Farhop CLI exited with code ${code ?? "unknown"}.`));
     });
 
-    if (stdin !== undefined) child.stdin.end(stdin);
-    else child.stdin.end();
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EPIPE") finish(error);
+    });
+    child.stdin.end(stdin);
   });
 }
 

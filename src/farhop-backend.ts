@@ -1,46 +1,39 @@
 import { LocalStorage } from "@raycast/api";
-import { showFailureToast } from "@raycast/utils";
+import { collectDevices, devicePrefix, serializeDeviceValue } from "./devices-logic";
 import { pingFarhopCli, readFarhopJson } from "./farhop-cli";
+import { collectRecents, serializeRecentValue } from "./recents-logic";
 
-type ImportState = "pending" | "ready" | "failed";
-
-let importState: ImportState = "pending";
-let importInFlight: Promise<boolean> | undefined;
+let initialization: Promise<void> | undefined;
 
 export function resetFarhopBackendForTests(): void {
-  importState = "pending";
-  importInFlight = undefined;
+  initialization = undefined;
 }
 
-async function importLocalStorage(): Promise<boolean> {
-  try {
-    const items = await LocalStorage.allItems();
-    const summary = await readFarhopJson<{ ok?: unknown }>("import-raycast", JSON.stringify(items ?? {}));
-    if (summary.ok !== true) {
-      throw new Error("Farhop import did not complete.");
-    }
-    importState = "ready";
-    return true;
-  } catch (error) {
-    importState = "failed";
-    await showFailureToast(error instanceof Error ? error : new Error("Keep using local Raycast storage for now."), {
-      title: "Could Not Import Into Farhop",
-    });
-    return false;
+async function initializeFarhop(): Promise<void> {
+  if (!(await pingFarhopCli())) {
+    throw new Error("Farhop CLI is unavailable. Install farhop-cli and make it available on Raycast's PATH.");
   }
+
+  const dataDir = process.env.FARHOP_DATA_DIR?.trim();
+  const marker = dataDir ? `farhop-import-v1:${dataDir}` : "farhop-import-v1";
+  if ((await LocalStorage.getItem(marker)) === true) return;
+
+  const items = (await LocalStorage.allItems()) ?? {};
+  const dump = Object.fromEntries([
+    ...collectDevices(items).map((device) => [devicePrefix + device.nickname, serializeDeviceValue(device)]),
+    ...collectRecents(items).recents.map((recent) => [recent.key, serializeRecentValue(recent)]),
+  ]);
+  const summary = await readFarhopJson<{ ok?: unknown }>("import-raycast", JSON.stringify(dump));
+  if (summary?.ok !== true) {
+    throw new Error("Farhop import did not complete.");
+  }
+  await LocalStorage.setItem(marker, true);
 }
 
-export async function farhopBackendReady(): Promise<boolean> {
-  if (importState === "ready") {
-    if (!(await pingFarhopCli())) {
-      throw new Error("Farhop CLI is unavailable.");
-    }
-    return true;
-  }
-  if (importState === "failed") return false;
-  if (!(await pingFarhopCli())) return false;
-  importInFlight ??= importLocalStorage().finally(() => {
-    importInFlight = undefined;
+export async function ensureFarhopBackend(): Promise<void> {
+  initialization ??= initializeFarhop().catch((error: unknown) => {
+    initialization = undefined;
+    throw error;
   });
-  return importInFlight;
+  await initialization;
 }
