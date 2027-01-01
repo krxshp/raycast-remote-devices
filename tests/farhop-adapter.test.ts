@@ -4,7 +4,7 @@ import { ensureFarhopBackend, resetFarhopBackendForTests } from "../src/farhop-b
 import { setFarhopCliRunnerForTests } from "../src/farhop-cli";
 import { mapFarhopDevice, mapFarhopRecent, toFarhopDeviceInput } from "../src/farhop-map";
 import { readDevices, removeDevice, setDevicePinned, upsertDevice } from "../src/devices";
-import { clearRecents, readRecents, recordRecent, removeRecent } from "../src/recents";
+import { clearRecents, readRecents, removeRecent } from "../src/recents";
 
 const savedDevice = {
   id: "dev-workstation",
@@ -109,7 +109,6 @@ it("reads, writes, and imports through a mocked Farhop CLI", async () => {
     if (command === "upsert-device") return JSON.stringify(savedDevice);
     if (command === "set-pinned") return JSON.stringify({ updated: true });
     if (command === "delete-device") return JSON.stringify({ deleted: true });
-    if (command === "record-recent") return JSON.stringify(recent);
     if (command === "remove-recent") return JSON.stringify({ removed: true });
     if (command === "clear-recents") return JSON.stringify({ ok: true });
     throw new Error(`unexpected command ${command}`);
@@ -130,24 +129,11 @@ it("reads, writes, and imports through a mocked Farhop CLI", async () => {
   });
   await setDevicePinned("workstation", false);
   await removeDevice("workstation");
-  await recordRecent({
-    label: "lab",
-    protocol: "ssh",
-    target: "lab.example",
-    host: "lab.example",
-  });
   await removeRecent("recent-1");
   await clearRecents();
 
   expect(calls.map((call) => call.command)).toEqual(
-    expect.arrayContaining([
-      "upsert-device",
-      "set-pinned",
-      "delete-device",
-      "record-recent",
-      "remove-recent",
-      "clear-recents",
-    ]),
+    expect.arrayContaining(["upsert-device", "set-pinned", "delete-device", "remove-recent", "clear-recents"]),
   );
   expect(store.has("device:lab")).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { getPreferenceValues } from "@raycast/api";
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import os from "node:os";
@@ -25,6 +26,8 @@ function candidateCliPaths(): string[] {
   const candidates: string[] = [];
   const fromEnv = process.env.FARHOP_CLI?.trim();
   if (fromEnv && path.isAbsolute(fromEnv)) candidates.push(fromEnv);
+  const preference = getPreferenceValues<Preferences>()?.farhopCliPath?.trim();
+  if (preference && path.isAbsolute(preference)) candidates.push(preference);
 
   for (const directory of (process.env.PATH ?? "").split(path.delimiter)) {
     if (!directory || !path.isAbsolute(directory)) continue;

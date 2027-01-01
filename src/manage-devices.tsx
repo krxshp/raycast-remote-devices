@@ -25,13 +25,13 @@ import {
 import {
   ConnectionTarget,
   connectToTarget,
+  copySshCommand,
   rdpProfileToTarget,
   recentToTarget,
-  resolveConnectionTarget,
   savedDeviceToTarget,
   sshConfigHostToTarget,
 } from "./launcher";
-import { buildSshCommand, protocolLabel, RemoteProtocol } from "./protocols";
+import { protocolLabel, RemoteProtocol } from "./protocols";
 import { RdpProfile, readRdpProfiles } from "./rdp-files";
 import { clearRecents, readRecents, RecentConnection, removeRecent } from "./recents";
 import { readSshConfigHosts, SshConfigHost } from "./ssh-config";
@@ -139,12 +139,7 @@ export default function Command() {
   }
 
   async function launch(target: ConnectionTarget, protocolOverride?: RemoteProtocol) {
-    const protocol = protocolOverride ?? target.protocol;
-    const resolved =
-      target.protocol === "ssh" || target.sshAlias
-        ? resolveConnectionTarget(target, protocol, sshEnabled ? sshHosts : [])
-        : target;
-    if (await connectToTarget(resolved, protocolOverride)) {
+    if (await connectToTarget(target, protocolOverride)) {
       await revalidateStorage();
       await closeMainWindow();
     }
@@ -153,7 +148,7 @@ export default function Command() {
   async function confirmClearRecents() {
     const confirmed = await confirmAlert({
       title: "Clear Recents?",
-      message: "Remove every recent connection recorded by this extension.",
+      message: "Remove all recent connections from Farhop and this extension.",
       primaryAction: {
         title: "Clear Recents",
         style: Alert.ActionStyle.Destructive,
@@ -210,12 +205,6 @@ export default function Command() {
   function protocolActions(target: ConnectionTarget, primary: RemoteProtocol) {
     const host = target.host;
     const sshDestination = target.sshAlias ?? host;
-    const sshCmd = sshDestination
-      ? buildSshCommand(sshDestination, {
-          username: target.username,
-          port: target.port,
-        })
-      : undefined;
 
     return (
       <>
@@ -246,10 +235,11 @@ export default function Command() {
         {primary !== "url" && target.customUrl && (
           <Action title="Open Custom URL" icon={Icon.Link} onAction={() => launch(target, "url")} />
         )}
-        {sshCmd && (
-          <Action.CopyToClipboard
+        {sshDestination && (
+          <Action
             title="Copy SSH Command"
-            content={sshCmd}
+            icon={Icon.Clipboard}
+            onAction={() => copySshCommand(target)}
             shortcut={{
               macOS: { modifiers: ["cmd", "opt"], key: "s" },
               Windows: { modifiers: ["ctrl", "alt"], key: "s" },

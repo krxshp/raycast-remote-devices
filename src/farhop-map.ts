@@ -137,8 +137,10 @@ export function mapFarhopDevice(device: FarhopDevice): SavedDevice | undefined {
   const tags = Array.isArray(device.tags) ? device.tags : [];
   const tag = normalizeTag(typeof tags[0] === "string" ? tags[0] : undefined);
 
+  const id = farhopDeviceId(device);
   const mapped: SavedDevice = {
     nickname,
+    ...(id ? { farhopId: id } : {}),
     protocol,
     pinned: asBoolean(device.pinned),
     ...(host ? { host } : {}),
@@ -204,7 +206,8 @@ export function mapFarhopRecent(recent: FarhopRecent): RecentConnection | undefi
   const target = recentTarget(protocol, payload, asString(recent.target_key));
   if (!target) return undefined;
 
-  const hostValue = asString(payload.ssh_alias) ?? asString(payload.host);
+  const sshAlias = normalizeSshDestination(asString(payload.ssh_alias));
+  const hostValue = asString(payload.host) ?? sshAlias;
   const host = protocol === "ssh" ? normalizeSshDestination(hostValue) : normalizeHost(hostValue);
   const port = normalizePort(
     typeof payload.port === "number" || typeof payload.port === "string" ? payload.port : undefined,
@@ -221,6 +224,7 @@ export function mapFarhopRecent(recent: FarhopRecent): RecentConnection | undefi
     protocol,
     target,
     openedAt,
+    ...(sshAlias ? { sshAlias } : {}),
     ...recentFieldsForProtocol(protocol, {
       host,
       port,
@@ -293,39 +297,5 @@ export function toFarhopDeviceInput(
       },
     ],
     tags: record.tag ? [record.tag] : [],
-  };
-}
-
-export function toFarhopRecentInput(entry: {
-  label: string;
-  protocol: RemoteProtocol;
-  target: string;
-  host?: string;
-  port?: number;
-  username?: string;
-  rdpFile?: string;
-  rustdeskId?: string;
-  anydeskId?: string;
-  customUrl?: string;
-}): Record<string, unknown> {
-  const sshAlias = entry.protocol === "ssh" && entry.host && !normalizeHost(entry.host) ? entry.host : undefined;
-  return {
-    label: entry.label,
-    protocol: entry.protocol,
-    target_key: `${entry.protocol}:${entry.target}`,
-    payload_json: JSON.stringify({
-      label: entry.label,
-      protocol: entry.protocol,
-      host: entry.host,
-      port: entry.port,
-      username: entry.username,
-      rdp_file: entry.rdpFile,
-      rdp_file_path: entry.rdpFile,
-      rustdesk_id: entry.rustdeskId,
-      anydesk_id: entry.anydeskId,
-      custom_url: entry.customUrl,
-      ssh_alias: sshAlias,
-      query: entry.target,
-    }),
   };
 }

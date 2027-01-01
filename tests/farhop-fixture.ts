@@ -14,6 +14,10 @@ export function mockFarhop() {
   const clearRecents = vi.fn();
   const deleteDevice = vi.fn();
   const importRaycast = vi.fn();
+  const connect = vi.fn<(body: unknown) => { plan: unknown; history_warning?: string }>(() => ({ plan: {} }));
+  const listSshHosts = vi.fn<() => unknown[]>(() => []);
+  const sshCommand = vi.fn<(body: unknown) => string>(() => "ssh lab.example");
+  const listRdpProfiles = vi.fn<(body: { folder: string }) => unknown[]>(() => []);
 
   setFarhopCliRunnerForTests(async (command, stdin) => {
     const data = JSON.parse(stdin ?? "{}");
@@ -29,6 +33,14 @@ export function mockFarhop() {
         return '{"ok":true}';
       case "list-devices":
         return JSON.stringify([...devices.values()]);
+      case "ssh-command":
+        return JSON.stringify(sshCommand(data));
+      case "connect":
+        return JSON.stringify(connect(data));
+      case "list-ssh-hosts":
+        return JSON.stringify(listSshHosts());
+      case "list-rdp-profiles":
+        return JSON.stringify(listRdpProfiles(data));
       case "list-recents":
         return "[]";
       case "upsert-device": {
@@ -63,5 +75,15 @@ export function mockFarhop() {
   LocalStorage.getItem.mockResolvedValue(undefined);
   LocalStorage.setItem.mockResolvedValue(undefined);
   LocalStorage.allItems.mockResolvedValue({});
-  return { recordRecent, removeRecent, clearRecents, deleteDevice, importRaycast };
+  return {
+    recordRecent,
+    removeRecent,
+    clearRecents,
+    deleteDevice,
+    importRaycast,
+    connect,
+    listSshHosts,
+    listRdpProfiles,
+    sshCommand,
+  };
 }

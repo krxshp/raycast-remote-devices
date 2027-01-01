@@ -11,7 +11,9 @@ export function resetFarhopBackendForTests(): void {
 
 async function initializeFarhop(): Promise<void> {
   if (!(await pingFarhopCli())) {
-    throw new Error("Farhop CLI is unavailable. Install farhop-cli and make it available on Raycast's PATH.");
+    throw new Error(
+      "Farhop CLI is unavailable. Install farhop-cli and set Farhop CLI Path in the extension preferences.",
+    );
   }
 
   const dataDir = process.env.FARHOP_DATA_DIR?.trim();

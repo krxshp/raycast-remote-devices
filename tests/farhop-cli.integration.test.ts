@@ -4,8 +4,8 @@ import path from "node:path";
 import { expect, it, vi } from "vitest";
 import { readDevices, removeDevice, setDevicePinned, upsertDevice } from "../src/devices";
 import { resetFarhopBackendForTests } from "../src/farhop-backend";
-import { setFarhopCliRunnerForTests } from "../src/farhop-cli";
-import { clearRecents, readRecents, recordRecent, removeRecent } from "../src/recents";
+import { readFarhopJson, setFarhopCliRunnerForTests } from "../src/farhop-cli";
+import { clearRecents, readRecents, removeRecent } from "../src/recents";
 import { LocalStorage } from "./raycast-api";
 
 const cli = process.env.REMOTE_DEVICES_TEST_FARHOP_CLI;
@@ -56,13 +56,15 @@ it.skipIf(!cli)(
       ]);
 
       for (const port of [5900, 5901]) {
-        await recordRecent({
-          label: "Workstation",
-          protocol: "vnc",
-          host: "work.example",
-          port,
-          target: `work.example:${port}`,
-        });
+        await readFarhopJson(
+          "record-recent",
+          JSON.stringify({
+            label: "Workstation",
+            protocol: "vnc",
+            target_key: `vnc:work.example:${port}`,
+            payload_json: JSON.stringify({ host: "work.example", port, query: `work.example:${port}` }),
+          }),
+        );
       }
       const connections = await readRecents();
       expect(connections).toHaveLength(3);
