@@ -17,3 +17,5 @@ export const open = vi.fn();
 export const closeMainWindow = vi.fn();
 export const showToast = vi.fn();
 export const Toast = { Style: { Failure: "failure", Success: "success" } };
+
+export const Clipboard = { copy: vi.fn() };

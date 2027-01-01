@@ -30,6 +30,13 @@
   ],
   "preferences": [
     {
+      "name": "farhopCliPath",
+      "title": "Farhop CLI Path",
+      "description": "Optional absolute path to the Farhop CLI binary. Leave blank to detect it automatically.",
+      "type": "textfield",
+      "required": false
+    },
+    {
       "name": "rdpApp",
       "title": "RDP App",
       "description": "App to open .rdp connections (e.g. Windows App on macOS). Leave blank for the system default.",

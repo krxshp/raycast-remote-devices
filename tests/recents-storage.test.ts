@@ -1,44 +1,32 @@
-import { beforeEach, expect, it, vi } from "vitest";
-import { LocalStorage } from "./raycast-api";
+import { expect, it } from "vitest";
 import { readRecents } from "../src/recents";
+import { mockFarhop } from "./farhop-fixture";
+import { LocalStorage } from "./raycast-api";
 
-let store: Map<string, string>;
-
-beforeEach(() => {
-  store = new Map();
-  LocalStorage.getItem.mockImplementation(async (key: string) => store.get(key));
-  LocalStorage.setItem.mockImplementation(async (key: string, value: string) => {
-    store.set(key, value);
+it("migrates usable recents without copying unrelated fields or changing the backup", async () => {
+  const key = "recent:v2:ssh:lab.example";
+  const legacy = JSON.stringify({
+    label: "lab",
+    protocol: "ssh",
+    target: "lab.example",
+    host: "lab.example",
+    customUrl: "https://lab.example/console",
+    openedAt: 1,
   });
-  LocalStorage.removeItem.mockImplementation(async (key: string) => {
-    store.delete(key);
-  });
-  LocalStorage.allItems.mockImplementation(async () => Object.fromEntries(store.entries()));
-});
+  const farhop = mockFarhop();
+  LocalStorage.allItems.mockResolvedValue({ [key]: legacy, "recent:ssh:bad": "{broken", unrelated: "other" });
 
-it("rewrites stored recents and removes corrupt keys when history is loaded", async () => {
-  store.set(
-    "recent:v2:ssh:lab.example",
-    JSON.stringify({
-      label: "lab",
-      protocol: "ssh",
-      target: "lab.example",
-      host: "lab.example",
-      customUrl: "https://user:secret@lab.example/console",
-      openedAt: 1,
-    }),
-  );
-  store.set("recent:ssh:bad", "{broken");
+  await readRecents();
 
-  const recents = await readRecents();
-  expect(recents).toHaveLength(1);
-  expect(store.has("recent:ssh:bad")).toBe(false);
-  expect(JSON.parse(store.get("recent:v2:ssh:lab.example") ?? "{}")).toEqual({
+  const [[dump]] = farhop.importRaycast.mock.calls;
+  expect(Object.keys(dump)).toEqual([key]);
+  expect(JSON.parse(dump[key])).toEqual({
     label: "lab",
     protocol: "ssh",
     target: "lab.example",
     host: "lab.example",
     openedAt: 1,
   });
-  expect(vi.mocked(LocalStorage.setItem)).toHaveBeenCalled();
+  expect(LocalStorage.removeItem).not.toHaveBeenCalled();
+  expect(LocalStorage.setItem).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("farhop-import-v1"), true);
 });
