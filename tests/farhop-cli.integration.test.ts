@@ -1,12 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { showFailureToast } from "@raycast/utils";
 import { expect, it, vi } from "vitest";
 import { readDevices, removeDevice, setDevicePinned, upsertDevice } from "../src/devices";
 import { resetFarhopBackendForTests } from "../src/farhop-backend";
 import { readFarhopJson, setFarhopCliRunnerForTests } from "../src/farhop-cli";
 import { clearRecents, readRecents, removeRecent } from "../src/recents";
 import { LocalStorage } from "./raycast-api";
+
+vi.mock("@raycast/utils", () => ({ showFailureToast: vi.fn() }));
 
 const cli = process.env.REMOTE_DEVICES_TEST_FARHOP_CLI;
 
@@ -28,6 +31,10 @@ it.skipIf(!cli)(
     });
     const storage = new Map<string, string | boolean>([
       ["device:old", legacyDevice],
+      [
+        "device:incompatible",
+        JSON.stringify({ protocol: "url", customUrl: "https://old.example/?token=fixture", pinned: false }),
+      ],
       ["recent:v2:ssh:old.example", legacyRecent],
     ]);
     LocalStorage.allItems.mockImplementation(async () => Object.fromEntries(storage));
@@ -41,6 +48,28 @@ it.skipIf(!cli)(
       expect(devices).toEqual([expect.objectContaining({ nickname: "old", host: "old.example" })]);
       expect(recents).toEqual([expect.objectContaining({ target: "old.example", host: "old.example" })]);
 
+      expect(showFailureToast).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining("Skipped 1 devices") }),
+        { title: "Some Raycast Data Could Not Be Imported" },
+      );
+      expect(storage.has("device:incompatible")).toBe(true);
+      const old = devices[0];
+      const [before] = await readFarhopJson<{ endpoints: { id: string; source_key: string }[] }[]>("list-devices");
+      await upsertDevice({
+        nickname: "old-renamed",
+        previousNickname: old.nickname,
+        previousFarhopId: old.farhopId,
+        protocol: "ssh",
+        host: "old-updated.example",
+      });
+      const [after] =
+        await readFarhopJson<{ endpoints: { id: string; source_key: string; host: string }[] }[]>("list-devices");
+      expect(after.endpoints[0]).toMatchObject({
+        id: before.endpoints[0].id,
+        source_key: "raycast-device:old",
+        host: "old-updated.example",
+      });
+
       await upsertDevice({ nickname: "Workstation", protocol: "rdp", host: "work.example", port: 3390, tag: "Work" });
       await setDevicePinned("workstation", true);
       await upsertDevice({
@@ -52,7 +81,7 @@ it.skipIf(!cli)(
       });
       expect(await readDevices()).toEqual([
         expect.objectContaining({ nickname: "renamed", pinned: true, port: 3390, tag: "work" }),
-        expect.objectContaining({ nickname: "old" }),
+        expect.objectContaining({ nickname: "old-renamed" }),
       ]);
 
       for (const port of [5900, 5901]) {
@@ -79,7 +108,7 @@ it.skipIf(!cli)(
       await removeRecent(firstConnection!.key);
       expect((await readRecents()).map((recent) => recent.port)).not.toContain(5900);
 
-      await removeDevice("old");
+      await removeDevice("old-renamed", old.farhopId);
       await clearRecents();
       resetFarhopBackendForTests();
 

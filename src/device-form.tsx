@@ -123,6 +123,7 @@ export function DeviceForm({
           customUrl: formValues.customUrl,
           tag: formValues.tag,
           previousNickname: mode === "edit" ? initial?.nickname : undefined,
+          previousFarhopId: mode === "edit" ? initial?.farhopId : undefined,
           pinned: initial?.pinned,
         });
       } catch (caught) {

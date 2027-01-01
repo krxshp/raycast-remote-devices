@@ -122,13 +122,19 @@ export async function runFarhopCli(command: string, stdin?: string): Promise<str
   });
 }
 
-export async function pingFarhopCli(): Promise<boolean> {
-  if (!runnerOverride && !(await findFarhopCli())) return false;
-  try {
-    const payload = JSON.parse(await runFarhopCli("ping")) as { ok?: unknown };
-    return payload.ok === true;
-  } catch {
-    return false;
+export async function requireFarhopCli(): Promise<void> {
+  const status = await readFarhopJson<{ ok?: boolean; capabilities?: string[] }>("ping").catch(() => null);
+  if (status?.ok !== true) {
+    throw new Error(
+      "Farhop CLI is unavailable. Install farhop-cli and set Farhop CLI Path in the extension preferences.",
+    );
+  }
+  const capabilities = status.capabilities;
+  if (
+    !Array.isArray(capabilities) ||
+    !["connect", "import-raycast-tolerant"].every((command) => capabilities.includes(command))
+  ) {
+    throw new Error("Farhop CLI is out of date. Rebuild it from Farhop's dev branch and update Farhop CLI Path.");
   }
 }
 

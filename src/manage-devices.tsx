@@ -168,7 +168,7 @@ export default function Command() {
       },
     });
     if (!confirmed) return;
-    await runUpdate(() => removeDevice(device.nickname), "Could Not Remove Device");
+    await runUpdate(() => removeDevice(device.nickname, device.farhopId), "Could Not Remove Device");
   }
 
   async function confirmRemoveRecent(recent: RecentConnection) {
@@ -278,7 +278,10 @@ export default function Command() {
             icon={device.pinned ? Icon.PinDisabled : Icon.Pin}
             shortcut={Keyboard.Shortcut.Common.Pin}
             onAction={() =>
-              runUpdate(() => setDevicePinned(device.nickname, !device.pinned), "Could Not Update Device")
+              runUpdate(
+                () => setDevicePinned(device.nickname, !device.pinned, device.farhopId),
+                "Could Not Update Device",
+              )
             }
           />
           <Action
@@ -553,8 +556,8 @@ export default function Command() {
 
             return (
               <List.Item
-                key={`device:${device.nickname}`}
-                id={`device:${device.nickname}`}
+                key={`device:${device.farhopId ?? device.nickname}`}
+                id={`device:${device.farhopId ?? device.nickname}`}
                 title={device.nickname}
                 subtitle={deviceSummary(device)}
                 icon={{

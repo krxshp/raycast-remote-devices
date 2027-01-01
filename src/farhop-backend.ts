@@ -1,6 +1,7 @@
 import { LocalStorage } from "@raycast/api";
+import { showFailureToast } from "@raycast/utils";
 import { collectDevices, devicePrefix, serializeDeviceValue } from "./devices-logic";
-import { pingFarhopCli, readFarhopJson } from "./farhop-cli";
+import { requireFarhopCli, readFarhopJson } from "./farhop-cli";
 import { collectRecents, serializeRecentValue } from "./recents-logic";
 
 let initialization: Promise<void> | undefined;
@@ -10,11 +11,7 @@ export function resetFarhopBackendForTests(): void {
 }
 
 async function initializeFarhop(): Promise<void> {
-  if (!(await pingFarhopCli())) {
-    throw new Error(
-      "Farhop CLI is unavailable. Install farhop-cli and set Farhop CLI Path in the extension preferences.",
-    );
-  }
+  await requireFarhopCli();
 
   const dataDir = process.env.FARHOP_DATA_DIR?.trim();
   const marker = dataDir ? `farhop-import-v1:${dataDir}` : "farhop-import-v1";
@@ -25,11 +22,27 @@ async function initializeFarhop(): Promise<void> {
     ...collectDevices(items).map((device) => [devicePrefix + device.nickname, serializeDeviceValue(device)]),
     ...collectRecents(items).recents.map((recent) => [recent.key, serializeRecentValue(recent)]),
   ]);
-  const summary = await readFarhopJson<{ ok?: unknown }>("import-raycast", JSON.stringify(dump));
+  const summary = await readFarhopJson<{
+    ok?: unknown;
+    skipped_devices?: number;
+    skipped_recents?: number;
+    stripped_alternate_urls?: number;
+  }>("import-raycast-tolerant", JSON.stringify(dump));
   if (summary?.ok !== true) {
     throw new Error("Farhop import did not complete.");
   }
   await LocalStorage.setItem(marker, true);
+  const skippedDevices = summary.skipped_devices ?? 0;
+  const skippedRecents = summary.skipped_recents ?? 0;
+  const skippedUrls = summary.stripped_alternate_urls ?? 0;
+  if (skippedDevices || skippedRecents || skippedUrls) {
+    await showFailureToast(
+      new Error(
+        `Skipped ${skippedDevices} devices, ${skippedRecents} recents, and ${skippedUrls} alternate URLs. The originals are still in Raycast's migration backup.`,
+      ),
+      { title: "Some Raycast Data Could Not Be Imported" },
+    );
+  }
 }
 
 export async function ensureFarhopBackend(): Promise<void> {

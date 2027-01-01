@@ -20,6 +20,7 @@ import {
 import { RecentConnection, recentFieldsForProtocol, recentLimit, sortRecents } from "./recents-logic";
 
 export type FarhopEndpoint = {
+  id?: unknown;
   protocol?: unknown;
   host?: unknown;
   port?: unknown;
@@ -257,16 +258,17 @@ export function toFarhopDeviceInput(
   id?: string,
   existing?: FarhopDevice,
 ): Record<string, unknown> {
-  if (existing) {
-    const endpoints = endpointsOf(existing);
-    if (
-      endpoints.length !== 1 ||
-      endpoints[0].source !== "manual" ||
-      endpoints[0].source_key ||
-      (Array.isArray(existing.tags) && existing.tags.length > 1)
-    ) {
-      throw new Error("Edit this device in Farhop to keep its endpoints and tags.");
-    }
+  const endpoints = existing ? endpointsOf(existing) : [];
+  const endpoint = endpoints[0];
+  const sourceKey = asString(endpoint?.source_key);
+  if (
+    existing &&
+    (endpoints.length !== 1 ||
+      endpoint.source !== "manual" ||
+      (sourceKey !== undefined && !sourceKey.startsWith("raycast-device:")) ||
+      (Array.isArray(existing.tags) && existing.tags.length > 1))
+  ) {
+    throw new Error("Edit this device in Farhop to keep its endpoints and tags.");
   }
   const sshAlias = record.protocol === "ssh" && record.host && !normalizeHost(record.host) ? record.host : undefined;
   return {
@@ -283,6 +285,8 @@ export function toFarhopDeviceInput(
     wol_broadcast: existing?.wol_broadcast,
     endpoints: [
       {
+        id: asString(endpoint?.id),
+        source_key: sourceKey,
         protocol: record.protocol,
         host: record.host ?? null,
         port: record.port ?? null,

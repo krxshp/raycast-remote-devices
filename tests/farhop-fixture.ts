@@ -23,8 +23,8 @@ export function mockFarhop() {
     const data = JSON.parse(stdin ?? "{}");
     switch (command) {
       case "ping":
-        return '{"ok":true}';
-      case "import-raycast":
+        return '{"ok":true,"capabilities":["connect","import-raycast-tolerant"]}';
+      case "import-raycast-tolerant":
         importRaycast(data);
         for (const device of collectDevices(data)) {
           const id = String(++nextId);

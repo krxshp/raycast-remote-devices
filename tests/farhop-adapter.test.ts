@@ -100,8 +100,8 @@ it("reads, writes, and imports through a mocked Farhop CLI", async () => {
 
   setFarhopCliRunnerForTests(async (command, stdin) => {
     calls.push({ command, stdin });
-    if (command === "ping") return JSON.stringify({ ok: true });
-    if (command === "import-raycast") {
+    if (command === "ping") return JSON.stringify({ ok: true, capabilities: ["connect", "import-raycast-tolerant"] });
+    if (command === "import-raycast-tolerant") {
       return JSON.stringify({ ok: true, devices_imported: 1, recents_imported: 0 });
     }
     if (command === "list-devices") return JSON.stringify([savedDevice, discoveredDevice]);
@@ -115,7 +115,7 @@ it("reads, writes, and imports through a mocked Farhop CLI", async () => {
   });
 
   await ensureFarhopBackend();
-  expect(calls.some((call) => call.command === "import-raycast")).toBe(true);
+  expect(calls.some((call) => call.command === "import-raycast-tolerant")).toBe(true);
   expect(store.has("device:workstation")).toBe(true);
 
   expect(await readDevices()).toEqual([expect.objectContaining({ nickname: "workstation", host: "100.64.0.10" })]);
@@ -143,9 +143,9 @@ it("retries a failed import and preserves LocalStorage", async () => {
   store.set("device:office", legacy);
   let failImport = true;
   setFarhopCliRunnerForTests(async (command) => {
-    if (command === "ping") return '{"ok":true}';
-    if (command === "import-raycast" && failImport) throw new Error("import rejected");
-    if (command === "import-raycast") return '{"ok":true}';
+    if (command === "ping") return '{"ok":true,"capabilities":["connect","import-raycast-tolerant"]}';
+    if (command === "import-raycast-tolerant" && failImport) throw new Error("import rejected");
+    if (command === "import-raycast-tolerant") return '{"ok":true}';
     if (command === "list-devices") return JSON.stringify([savedDevice]);
     throw new Error(`unexpected command ${command}`);
   });
@@ -165,8 +165,8 @@ it("renames a Farhop nickname clash without dropping the original row locally", 
     display_name: "workstation-raycast",
   };
   setFarhopCliRunnerForTests(async (command) => {
-    if (command === "ping") return JSON.stringify({ ok: true });
-    if (command === "import-raycast") {
+    if (command === "ping") return JSON.stringify({ ok: true, capabilities: ["connect", "import-raycast-tolerant"] });
+    if (command === "import-raycast-tolerant") {
       return JSON.stringify({
         ok: true,
         devices_imported: 0,
@@ -184,8 +184,8 @@ it("renames a Farhop nickname clash without dropping the original row locally", 
 function mockReadyFarhop(handler: (command: string, stdin?: string) => Promise<string> | string): void {
   setFarhopCliRunnerForTests(async (command, stdin) => {
     calls.push({ command, stdin });
-    if (command === "ping") return JSON.stringify({ ok: true });
-    if (command === "import-raycast") {
+    if (command === "ping") return JSON.stringify({ ok: true, capabilities: ["connect", "import-raycast-tolerant"] });
+    if (command === "import-raycast-tolerant") {
       return JSON.stringify({ ok: true, devices_imported: 0, recents_imported: 0 });
     }
     return await handler(command, stdin);
@@ -198,8 +198,8 @@ it("does not write LocalStorage or hide Farhop devices during an outage after im
   setFarhopCliRunnerForTests(async (command, stdin) => {
     calls.push({ command, stdin });
     if (!available) throw new Error("Farhop CLI is down");
-    if (command === "ping") return JSON.stringify({ ok: true });
-    if (command === "import-raycast") {
+    if (command === "ping") return JSON.stringify({ ok: true, capabilities: ["connect", "import-raycast-tolerant"] });
+    if (command === "import-raycast-tolerant") {
       return JSON.stringify({ ok: true, devices_imported: 1, recents_imported: 0 });
     }
     if (command === "list-devices") return JSON.stringify([savedDevice]);
@@ -285,4 +285,32 @@ it("keeps a blank RustDesk ID host-only when Farhop copies the host into rustdes
       endpoints: [{ protocol: "rustdesk", host: "old.local", rustdesk_id: "123456789", is_primary: true }],
     }),
   ).toMatchObject({ rustdeskId: "123456789", host: "old.local" });
+});
+
+it("stops before reading or writing Raycast data when the Farhop CLI is outdated", async () => {
+  setFarhopCliRunnerForTests(async (command) => {
+    calls.push({ command });
+    return JSON.stringify({ ok: true });
+  });
+  await expect(readDevices()).rejects.toThrow(/Farhop CLI is out of date/);
+  expect(calls.map((call) => call.command)).toEqual(["ping"]);
+  expect(store.size).toBe(0);
+});
+
+it("pins and removes a device by ID when two Farhop labels match", async () => {
+  const named = { ...savedDevice, id: "owned-nickname", nickname: "workstation" };
+  const fallback = { ...savedDevice, id: "same-display-name", nickname: null, display_name: "Workstation" };
+  mockReadyFarhop(async (command) => {
+    if (command === "list-devices") return JSON.stringify([named, fallback]);
+    return JSON.stringify({ ok: true });
+  });
+
+  await setDevicePinned("workstation", true, "same-display-name");
+  await removeDevice("workstation", "same-display-name");
+  expect(calls.find((call) => call.command === "set-pinned")?.stdin).toBe(
+    JSON.stringify({ device_id: "same-display-name", pinned: true }),
+  );
+  expect(calls.find((call) => call.command === "delete-device")?.stdin).toBe(
+    JSON.stringify({ device_id: "same-display-name" }),
+  );
 });
