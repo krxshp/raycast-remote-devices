@@ -11,6 +11,8 @@ import {
   SavedDeviceRecord,
   serializeDeviceValue,
 } from "./devices-logic";
+import { pingFarhopCli, readFarhopJson } from "./farhop-cli";
+import { mapFarhopDevices } from "./farhop-map";
 import {
   normalizeAnyDeskTarget,
   normalizeCustomUrl,
@@ -43,9 +45,20 @@ async function writeDeviceRecord(nickname: string, record: SavedDeviceRecord): P
   await LocalStorage.setItem(devicePrefix + nickname, serializeDeviceValue(record));
 }
 
-export async function readDevices(): Promise<SavedDevice[]> {
+async function readLocalDevices(): Promise<SavedDevice[]> {
   const items = await LocalStorage.allItems();
   return collectDevices(items as Record<string, unknown>);
+}
+
+export async function readDevices(): Promise<SavedDevice[]> {
+  if (await pingFarhopCli()) {
+    try {
+      return mapFarhopDevices(await readFarhopJson("list-devices"));
+    } catch {
+      // Keep the current LocalStorage list if Farhop is installed but unreadable.
+    }
+  }
+  return readLocalDevices();
 }
 
 export async function upsertDevice(input: {
