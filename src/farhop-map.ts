@@ -1,4 +1,11 @@
-import { normalizeNickname, normalizeRdpFilePath, normalizeTag, SavedDevice, sortDevices } from "./devices-logic";
+import {
+  normalizeNickname,
+  normalizeRdpFilePath,
+  normalizeTag,
+  SavedDevice,
+  SavedDeviceRecord,
+  sortDevices,
+} from "./devices-logic";
 import {
   normalizeAnyDeskTarget,
   normalizeCustomUrl,
@@ -211,4 +218,80 @@ export function mapFarhopRecents(recents: unknown, limit = recentLimit): RecentC
   return sortRecents(
     recents.map((recent) => mapFarhopRecent(recent as FarhopRecent)).filter(Boolean) as RecentConnection[],
   ).slice(0, limit);
+}
+
+export function findFarhopDevice(devices: unknown, nickname: string): FarhopDevice | undefined {
+  if (!Array.isArray(devices)) return undefined;
+  return devices.find((device) => farhopDeviceNickname(device as FarhopDevice) === nickname) as
+    FarhopDevice | undefined;
+}
+
+export function toFarhopDeviceInput(nickname: string, record: SavedDeviceRecord, id?: string): Record<string, unknown> {
+  const sshAlias = record.protocol === "ssh" && record.host && !normalizeHost(record.host) ? record.host : undefined;
+  return {
+    id: id ?? "",
+    nickname,
+    display_name: nickname,
+    default_protocol: record.protocol,
+    pinned: record.pinned,
+    hidden: false,
+    endpoints: [
+      {
+        protocol: record.protocol,
+        host: record.host ?? null,
+        port: record.port ?? null,
+        username: record.username ?? null,
+        rdp_file_path: record.rdpFile ?? null,
+        rustdesk_id: record.rustdeskId ?? (record.protocol === "rustdesk" ? (record.host ?? null) : null),
+        anydesk_id: record.anydeskId ?? null,
+        custom_url: record.customUrl ?? null,
+        ssh_alias: sshAlias ?? null,
+        source: "manual",
+        is_primary: true,
+      },
+    ],
+    tags: record.tag ? [record.tag] : [],
+  };
+}
+
+export function toFarhopRecentInput(entry: {
+  label: string;
+  protocol: RemoteProtocol;
+  target: string;
+  host?: string;
+  port?: number;
+  username?: string;
+  rdpFile?: string;
+  rustdeskId?: string;
+  anydeskId?: string;
+  customUrl?: string;
+}): Record<string, unknown> {
+  const destination =
+    (entry.protocol === "ssh" ? entry.host : undefined) ??
+    entry.host ??
+    entry.rustdeskId ??
+    entry.anydeskId ??
+    entry.customUrl ??
+    entry.rdpFile ??
+    entry.target;
+  const sshAlias = entry.protocol === "ssh" && entry.host && !normalizeHost(entry.host) ? entry.host : undefined;
+  return {
+    label: entry.label,
+    protocol: entry.protocol,
+    target_key: `${entry.protocol}:${destination}`,
+    payload_json: JSON.stringify({
+      label: entry.label,
+      protocol: entry.protocol,
+      host: entry.host,
+      port: entry.port,
+      username: entry.username,
+      rdp_file: entry.rdpFile,
+      rdp_file_path: entry.rdpFile,
+      rustdesk_id: entry.rustdeskId,
+      anydesk_id: entry.anydeskId,
+      custom_url: entry.customUrl,
+      ssh_alias: sshAlias,
+      query: entry.target,
+    }),
+  };
 }
