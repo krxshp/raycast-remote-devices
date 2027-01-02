@@ -3,17 +3,20 @@ import { beforeEach, expect, it, vi } from "vitest";
 import ManageDevices from "../src/manage-devices";
 import { readDevices } from "../src/devices";
 import { readRecents } from "../src/recents";
+import { readSshConfigHosts } from "../src/ssh-config";
 import { LocalStorage } from "./raycast-api";
 import { mockFarhop } from "./farhop-fixture";
 
-const { confirmAlert, revalidate } = vi.hoisted(() => ({
+const { confirmAlert, revalidate, revalidateSsh, view } = vi.hoisted(() => ({
   confirmAlert: vi.fn(),
   revalidate: vi.fn(),
+  revalidateSsh: vi.fn(),
+  view: { filter: "all", sshError: undefined as Error | undefined },
 }));
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useState: (initial: unknown) => [initial, vi.fn()],
+  useState: (initial: unknown) => [initial === "all" ? view.filter : initial, vi.fn()],
   useEffect: () => undefined,
 }));
 
@@ -67,13 +70,16 @@ vi.mock("@raycast/utils", () => ({
         : load === readRecents
           ? [recent]
           : [],
+    error: load === readSshConfigHosts ? view.sshError : undefined,
     isLoading: false,
-    revalidate,
+    revalidate: load === readSshConfigHosts ? revalidateSsh : revalidate,
   }),
 }));
 
 type ActionProps = {
   title?: string;
+  description?: string;
+  searchBarAccessory?: ReactNode;
   onAction?: () => Promise<void>;
   target?: ReactNode;
   children?: ReactNode;
@@ -89,7 +95,7 @@ function findAction(node: ReactNode, title: string): ActionProps | undefined {
     return undefined;
   }
   if (!isValidElement<ActionProps>(node)) return undefined;
-  if (node.props.title === title && (node.props.onAction || node.props.target)) return node.props;
+  if (node.props.title === title) return node.props;
   return findAction(node.props.children, title) ?? findAction(node.props.actions, title);
 }
 
@@ -98,6 +104,8 @@ let farhop: ReturnType<typeof mockFarhop>;
 beforeEach(() => {
   vi.clearAllMocks();
   recent.protocol = "ssh";
+  view.filter = "all";
+  view.sshError = undefined;
   farhop = mockFarhop();
   LocalStorage.allItems.mockResolvedValue({
     "device:workstation": JSON.stringify({ protocol: "ssh", host: "workstation.example", pinned: false }),
@@ -138,4 +146,27 @@ it.each([
   expect(isValidElement(target)).toBe(true);
   if (!isValidElement<{ seed: unknown }>(target)) throw new Error("Expected a device form");
   expect(target.props.seed).toMatchObject({ host, protocol, username: "alex", port: 2222 });
+});
+
+it("shows the SSH load error with source navigation and a targeted retry", async () => {
+  view.filter = "ssh";
+  view.sshError = new Error("Farhop could not read SSH config");
+  const list = ManageDevices();
+  expect(findAction(list, "Could Not Load SSH Hosts")?.description).toBe("Farhop could not read SSH config");
+  expect(findAction(list, "No Devices Yet")).toBeUndefined();
+  if (!isValidElement<ActionProps>(list)) throw new Error("Expected a list");
+  expect(findAction(list.props.searchBarAccessory, "All")).toBeDefined();
+
+  const retry = findAction(list, "Retry")?.onAction;
+  expect(retry).toBeTypeOf("function");
+  await retry?.();
+  expect(revalidateSsh).toHaveBeenCalledOnce();
+  expect(revalidate).not.toHaveBeenCalled();
+});
+
+it("keeps saved devices visible on All when SSH discovery fails", () => {
+  view.sshError = new Error("Farhop could not read SSH config");
+  const list = ManageDevices();
+  expect(findAction(list, "workstation")).toBeDefined();
+  expect(findAction(list, "Could Not Load SSH Hosts")).toBeUndefined();
 });
