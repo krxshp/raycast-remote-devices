@@ -45,6 +45,9 @@ const recent = {
   target: "lab.example",
   protocol: "ssh",
   host: "lab.example",
+  sshAlias: "lab",
+  username: "alex",
+  port: 2222,
   openedAt: 1,
 };
 
@@ -72,11 +75,12 @@ vi.mock("@raycast/utils", () => ({
 type ActionProps = {
   title?: string;
   onAction?: () => Promise<void>;
+  target?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
 };
 
-function findAction(node: ReactNode, title: string): ActionProps["onAction"] {
+function findAction(node: ReactNode, title: string): ActionProps | undefined {
   if (Array.isArray(node)) {
     for (const child of node) {
       const action = findAction(child, title);
@@ -85,7 +89,7 @@ function findAction(node: ReactNode, title: string): ActionProps["onAction"] {
     return undefined;
   }
   if (!isValidElement<ActionProps>(node)) return undefined;
-  if (node.props.title === title && node.props.onAction) return node.props.onAction;
+  if (node.props.title === title && (node.props.onAction || node.props.target)) return node.props;
   return findAction(node.props.children, title) ?? findAction(node.props.actions, title);
 }
 
@@ -93,6 +97,7 @@ let farhop: ReturnType<typeof mockFarhop>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  recent.protocol = "ssh";
   farhop = mockFarhop();
   LocalStorage.allItems.mockResolvedValue({
     "device:workstation": JSON.stringify({ protocol: "ssh", host: "workstation.example", pinned: false }),
@@ -104,7 +109,7 @@ it.each([
   { action: "Remove from Recents", prompt: "Remove lab from Recents?", mutation: "removeRecent", args: [recent.key] },
   { action: "Clear Recents", prompt: "Clear Recents?", mutation: "clearRecents", args: [] },
 ] as const)("confirms $action before changing storage", async ({ action, prompt, mutation, args }) => {
-  const run = findAction(ManageDevices(), action);
+  const run = findAction(ManageDevices(), action)?.onAction;
   expect(run).toBeTypeOf("function");
 
   confirmAlert.mockResolvedValueOnce(false);
@@ -122,4 +127,15 @@ it.each([
   await run?.();
   expect(farhop[mutation]).toHaveBeenCalledExactlyOnceWith(...args);
   expect(revalidate).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  { protocol: "ssh", host: "lab" },
+  { protocol: "vnc", host: "lab.example" },
+])("uses the correct host when saving a $protocol recent", ({ protocol, host }) => {
+  recent.protocol = protocol;
+  const target = findAction(ManageDevices(), "Save as Device")?.target;
+  expect(isValidElement(target)).toBe(true);
+  if (!isValidElement<{ seed: unknown }>(target)) throw new Error("Expected a device form");
+  expect(target.props.seed).toMatchObject({ host, protocol, username: "alex", port: 2222 });
 });
