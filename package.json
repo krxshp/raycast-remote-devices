@@ -34,6 +34,7 @@
       "title": "Farhop CLI Path",
       "description": "Optional absolute path to the Farhop CLI binary. Leave blank to detect it automatically.",
       "type": "textfield",
+      "placeholder": "Absolute Path to farhop-cli",
       "required": false
     },
     {
