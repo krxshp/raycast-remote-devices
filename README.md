@@ -105,7 +105,7 @@ All standard actions use Raycast's built-in cross-platform `Common` shortcuts so
 
 ## Farhop Backend
 
-This branch requires the [Farhop CLI](https://github.com/krxshp/farhop) for saved devices, Recents, SSH and RDP discovery, and connections. Build it from Farhop's `dev` branch with `cargo build --release -p farhop-cli`. Set **Farhop CLI Path** to the absolute binary path in the extension preferences, or put `farhop-cli` on Raycast’s PATH. Headless tests can also use `FARHOP_CLI`. On Windows the binary is `farhop-cli.exe`. Keep Raycast and the Farhop app pointed at the same data directory.
+This branch requires the [Farhop CLI](https://github.com/krxshp/farhop) for saved devices, Recents, SSH and RDP discovery, and connections. Build it from Farhop's `dev` branch with `cargo build --release -p farhop-cli`. Set **Farhop CLI Path** to the absolute binary path in the extension preferences, or put `farhop-cli` on Raycast’s PATH. When a path is set, the extension uses that exact binary. Leave it blank for automatic detection. Headless tests can also use `FARHOP_CLI`. On Windows the binary is `farhop-cli.exe`. Keep Raycast and the Farhop app pointed at the same data directory.
 
 On first use, the extension imports saved shortcuts and recent connections into Farhop. It keeps the original Raycast data as a backup. If Farhop cannot start or the import fails, the extension shows an error and retries initialization on the next attempt. Farhop skips incompatible entries, including URLs that contain credentials, and shows how many it skipped. It keeps the originals in the Raycast backup. Farhop normalizes tags to lowercase. Edit devices with multiple endpoints or tags in Farhop. Clearing Recents also clears them in Farhop.
 
